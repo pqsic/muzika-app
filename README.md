@@ -8,7 +8,7 @@ Projekat iz predmeta **Napredne baze podataka**.
 | **Neo4j** | društvene veze, muzička interesovanja, preporuke |
 | **PostgreSQL** | korisnički nalozi |
 | **FastAPI** | REST API (backend) |
-| **React** | web interfejs (frontend, kasnije) |
+| **React** | web interfejs (frontend) |
 
 ## Pokretanje
 
@@ -21,6 +21,30 @@ docker compose up -d --build
 
 Prvo pokretanje traje nekoliko minuta (preuzimanje image-a, Cassandra se pali ~1 min).
 
+## Testni podaci
+
+```powershell
+docker compose exec backend python -m seed.seed           # napuni prazne baze (~15 s)
+docker compose exec backend python -m seed.check          # da li se baze slažu i da li su preporuke smislene
+docker compose exec backend python -m seed.seed --reset   # OBRIŠE SVE podatke pa napuni ponovo
+```
+
+Svi testni nalozi (npr. `amar`, `haris`, `ena`) imaju lozinku `muzika123`.
+Objave u feedu ističu nakon 30 dana, pa prije odbrane treba pokrenuti `--reset`.
+
+## Frontend
+
+Potrebno: Node.js. Backend mora biti pokrenut, a baze napunjene.
+
+```powershell
+cd frontend/app
+npm install                 # samo prvi put
+npm run dev                 # http://localhost:5173
+```
+
+Dok nema prijave, korisnik se bira u adresi: http://localhost:5173/?kao=haris (bez toga je `amar`).
+Izbor važi za taj tab, pa dva taba mogu biti dva korisnika.
+
 ## Provjera
 
 | Šta | Adresa / komanda |
@@ -30,6 +54,11 @@ Prvo pokretanje traje nekoliko minuta (preuzimanje image-a, Cassandra se pali ~1
 | Neo4j Browser | http://localhost:7474 (neo4j / lozinka iz `.env`) |
 | Cassandra konzola | `docker exec -it music-cassandra cqlsh` |
 | Postgres konzola | `docker exec -it music-postgres psql -U music -d music` |
+
+## Isprobavanje API-ja
+
+Na http://localhost:8000/docs otvori endpoint, klikni **Try it out** i u polje `X-User-Id` upiši username, npr. `amar`.
+Zaglavlje `X-User-Id` je privremeno i ne provjerava identitet; zamijeniće ga prijava (JWT).
 
 ## Korisne komande
 
@@ -51,6 +80,16 @@ backend/
   app/main.py              FastAPI aplikacija
   app/config.py            podešavanja iz .env
   app/db/                  konekcije na baze
+  app/routers/             endpointi (adrese)
+  app/services.py          akcije koje pišu u više baza
+  app/repositories/        upiti, po jedan fajl za svaku bazu
+  app/deps.py              ko je prijavljen, 404 ako nešto ne postoji
+  app/schemas.py           oblik podataka u JSON-u
+seed/
+  fetch_catalog.py         preuzima pjesme iz Deezera (samo kad želimo novi katalog)
+  catalog.json             katalog pjesama, isti za sve u timu
+  seed.py                  puni sve tri baze
+  check.py                 provjerava podatke i preporuke
 ```
 
 **Pravilo za tim:** svaka promjena strukture baze ide u skripte u `db/`, nikad samo ručno.
