@@ -1,0 +1,36 @@
+# Interne bilješke (ne predaju se)
+docs/
+PLAN.md
+
+# Tajne: svaki .env.nešto osim šablona
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Sistemsko smeće (Windows / macOS)
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Logovi
+*.log
+
+# Editori i alati
+.vscode/
+.idea/
+.claude/settings.local.json
+
+data/

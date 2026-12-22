@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+/* Vinyl tema: boje i fontovi dostupni kao Tailwind klase (bg-cream, text-ink, font-display...) */
+@theme {
+  --color-cream: #f6f1ea;
+  --color-paper: #fffdf9;
+  --color-ink: #1b1a18;
+  --color-muted: #7a746b;
+  --color-line: #e7dfd3;
+  --color-coral: #ff5a36;
+  --color-teal: #0f766e;
+  --color-sun: #ffc53d;
+  --color-lilac: #b9a7ff;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+
+  --animate-spin-slow: spin 6s linear infinite;
+}
+
+body {
+  @apply bg-cream text-ink font-sans antialiased;
+}
+
+/* "Vinil" disk na omotu */
+.disc {
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 140px;
+  height: 140px;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.18);
+}
+.disc::after {
+  content: "";
+  position: absolute;
+  inset: 52px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.35);
+}
