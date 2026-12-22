@@ -92,6 +92,16 @@ services:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
+  # ─────────────── FRONTEND ───────────────
+  # Gotova aplikacija (nginx). Za razvoj sa hot reloadom: cd frontend/app, npm run dev (port 5173)
+  frontend:
+    build: ./frontend/app
+    container_name: music-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
 volumes:
   cassandra_data:
   neo4j_data:

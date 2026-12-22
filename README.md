@@ -33,9 +33,17 @@ docker compose exec backend python -m seed.seed --reset   # OBRIŠE SVE podatke 
 Svi testni nalozi (npr. `amar`, `haris`, `ena`) imaju lozinku `muzika123`.
 Objave u feedu ističu nakon 30 dana, pa prije odbrane treba pokrenuti `--reset`.
 
-## Frontend
+## Aplikacija
 
-Potrebno: Node.js. Backend mora biti pokrenut, a baze napunjene.
+http://localhost:3000 (pokreće se zajedno sa ostalim, Node.js nije potreban).
+
+Prijavi se testnim nalogom (`amar` / `muzika123`) ili napravi novi.
+Prijava važi za taj tab, pa dva taba mogu biti dva korisnika.
+
+### Razvoj frontenda
+
+Kontejner sadrži gotovu verziju, pa se izmjene vide tek poslije `docker compose up -d --build frontend`.
+Dok se radi na kodu zgodniji je hot reload (potreban Node.js):
 
 ```powershell
 cd frontend/app
@@ -43,13 +51,11 @@ npm install                 # samo prvi put
 npm run dev                 # http://localhost:5173
 ```
 
-Prijavi se testnim nalogom (`amar` / `muzika123`) ili napravi novi.
-Prijava važi za taj tab, pa dva taba mogu biti dva korisnika.
-
 ## Provjera
 
 | Šta | Adresa / komanda |
 |---|---|
+| Aplikacija | http://localhost:3000 |
 | Health check | http://localhost:8000/health |
 | API dokumentacija (Swagger) | http://localhost:8000/docs |
 | Neo4j Browser | http://localhost:7474 (neo4j / lozinka iz `.env`) |
