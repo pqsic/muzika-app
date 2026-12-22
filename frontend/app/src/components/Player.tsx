@@ -1,6 +1,7 @@
 import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBack, IconPlayerSkipForward } from '@tabler/icons-react'
 import { PREVIEW_SECONDS, usePlayer } from '../player/PlayerContext'
 import { cx, songColor } from '../utils'
+import { AddToPlaylist } from './AddToPlaylist'
 import { LikeButton } from './LikeButton'
 
 const fmt = (s: number) => `0:${String(Math.floor(s)).padStart(2, '0')}`
@@ -48,6 +49,7 @@ export function Player() {
           <IconPlayerSkipForward size={20} />
         </button>
         <LikeButton song={song} className="cursor-pointer" />
+        <AddToPlaylist song={song} className="cursor-pointer" />
       </div>
     </div>
   )

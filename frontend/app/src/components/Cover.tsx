@@ -2,6 +2,7 @@ import { IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react
 import type { Song } from '../types'
 import { usePlayer } from '../player/PlayerContext'
 import { cx, songColor } from '../utils'
+import { AddToPlaylist } from './AddToPlaylist'
 import { LikeButton } from './LikeButton'
 
 interface Props {
@@ -24,9 +25,13 @@ export function Cover({ song, className, sharedBy }: Props) {
       {!song.coverUrl && (
         <>
           <span className="disc" />
-          <span className="relative z-10 pr-12">{song.title}</span>
+          <span className="relative pr-12">{song.title}</span>
         </>
       )}
+      <AddToPlaylist
+        song={song}
+        className="absolute top-3 left-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-white text-ink shadow-md transition hover:scale-110"
+      />
       <LikeButton
         song={song}
         size={18}

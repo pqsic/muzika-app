@@ -2,6 +2,7 @@
 
     docker compose exec backend python -m seed.seed           # samo ako su baze prazne
     docker compose exec backend python -m seed.seed --reset   # OBRIŠE SVE pa napuni ponovo
+    docker compose exec backend python -m seed.seed --playlists  # samo dodaj plej-liste u već napunjene baze
 
 Ideja: svaki korisnik ima glavni i sporedni žanr. Zato slični korisnici stvarno
 postoje, pa preporuke (N3, N4) imaju smisla. Sa nasumičnim lajkovima ne bi imale.
@@ -52,7 +53,8 @@ COMMENTS = ["Klasik!", "Ovo je predobro", "Hvala na preporuci", "Slušam upravo"
 
 TABLES = ["now_listening_by_user", "feed_by_user", "post_stats", "post_likes_by_user", "comments_by_post",
           "posts_by_user", "liked_songs_by_user", "song_likes_by_user", "listening_history_by_user",
-          "user_stats", "song_stats"]
+          "user_stats", "song_stats", "playlists_by_user", "songs_by_playlist"]
+PLAYLIST_NAMES = ["{} miks", "{} za vožnju", "Najbolje: {}", "{} vikend", "{} za učenje"]
 
 
 # ───────────────────────── događaji (u memoriji) ─────────────────────────
@@ -135,7 +137,16 @@ def build(catalog: dict) -> dict:
                     post_likes.append((f, post, moment(45, since=at)))
                 if rng.random() < 0.08:
                     comments.append((f, post, moment(45, since=at), rng.choice(COMMENTS)))
-    return {"users": users, "follows": follows, "followers": followers, "likes": likes, "plays": plays,
+    # Na kraju, da ostali podaci budu isti kao prije uvođenja plej-listi
+    playlists = []
+    for u in users:
+        for genre in (u["main"], u["second"]):
+            songs = [s for s in liked_by[u["id"]] if s["genres"][0] == genre]
+            if len(songs) >= 4 and rng.random() < 0.8:
+                at = moment(120)
+                playlists.append({"id": uuid_from_time(at), "owner": u, "name": rng.choice(PLAYLIST_NAMES).format(genre),
+                                  "at": at, "songs": rng.sample(songs, min(len(songs), rng.randint(6, 14)))})
+    return {"playlists": playlists, "users": users, "follows": follows, "followers": followers, "likes": likes, "plays": plays,
             "posts": posts, "post_likes": post_likes, "comments": comments}
 
 
@@ -235,6 +246,29 @@ def seed_cassandra(d: dict) -> None:
         write(f"UPDATE {table} SET {column} = {column} + ? WHERE {key} = ?", [(n, k) for k, n in counts.items()])
 
 
+def seed_playlists(d: dict) -> None:
+    session = cassandra.get_session()
+    lists = d["playlists"]
+    for cql, rows in [
+        ("INSERT INTO playlists_by_user (user_id, playlist_id, name) VALUES (?, ?, ?)",
+         [(p["owner"]["id"], p["id"], p["name"]) for p in lists]),
+        ("""INSERT INTO songs_by_playlist (playlist_id, name, owner_id, owner_name, song_id, song_title,
+            artist_name, album_name, cover_url, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+         [(p["id"], p["name"], p["owner"]["id"], p["owner"]["username"], s["id"], s["title"], s["artist_name"],
+           s["album"], s["cover_url"], p["at"] + timedelta(milliseconds=i)) for p in lists for i, s in enumerate(p["songs"])]),
+    ]:
+        execute_concurrent_with_args(session, session.prepare(cql), rows, concurrency=100, raise_on_first_error=True)
+    with neo4j.get_driver().session() as g:
+        g.run("""UNWIND $rows AS r
+            MATCH (u:User {id: r.owner})
+            MERGE (p:Playlist {id: r.id}) SET p.name = r.name
+            MERGE (u)-[:CREATED]->(p)
+            WITH p, r UNWIND r.songs AS sid
+            MATCH (s:Song {id: sid}) MERGE (p)-[:CONTAINS]->(s)""",
+              rows=[{"owner": str(p["owner"]["id"]), "id": str(p["id"]), "name": p["name"],
+                     "songs": [s["id"] for s in p["songs"]]} for p in lists]).consume()
+
+
 # ───────────────────────── pokretanje ─────────────────────────
 
 def is_empty() -> bool:
@@ -263,6 +297,16 @@ def main() -> None:
     neo4j.init_schema()
     postgres.connect()
     try:
+        if "--playlists" in sys.argv:
+            with postgres.get_pool().connection() as conn:
+                if not conn.execute("SELECT 1 FROM users WHERE username = 'amar'").fetchone():
+                    sys.exit("Baze su prazne. Pokreni bez --playlists.")
+            if cassandra.get_session().execute("SELECT * FROM playlists_by_user LIMIT 1").one():
+                sys.exit("Plej-liste već postoje.")
+            data = build(catalog)
+            seed_playlists(data)
+            print(f"[OK] {len(data['playlists'])} plej-listi")
+            return
         if "--reset" in sys.argv:
             print("Brišem postojeće podatke…")
             reset()
@@ -271,13 +315,13 @@ def main() -> None:
 
         data = build(catalog)
         for name, step in [("Postgres", lambda: seed_postgres(data)), ("Neo4j", lambda: seed_neo4j(catalog, data)),
-                           ("Cassandra", lambda: seed_cassandra(data))]:
+                           ("Cassandra", lambda: seed_cassandra(data)), ("Plej-liste", lambda: seed_playlists(data))]:
             step()
             print(f"[OK] {name}")
         print(f"{len(catalog['songs'])} pjesama, " + ", ".join(
             f"{len(data[k])} {label}" for k, label in [
                 ("users", "korisnika"), ("follows", "praćenja"), ("likes", "lajkova"), ("plays", "slušanja"),
-                ("posts", "objava"), ("post_likes", "lajkova objava"), ("comments", "komentara")]))
+                ("posts", "objava"), ("post_likes", "lajkova objava"), ("comments", "komentara"), ("playlists", "plej-listi")]))
         print(f'Prijava: npr. "amar", lozinka "{PASSWORD}"')
     finally:
         cassandra.close()

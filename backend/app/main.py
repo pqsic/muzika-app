@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI
 
 from app.db import cassandra, neo4j, postgres
 from app.deps import get_current_user
-from app.routers import auth, posts, songs, users
+from app.routers import auth, playlists, posts, songs, users
 
 
 @asynccontextmanager
@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Music App API", version="0.1.0", lifespan=lifespan)
 
 app.include_router(auth.router)
-for module in (posts, songs, users):  # sve ostalo traži prijavu
+for module in (posts, songs, playlists, users):  # sve ostalo traži prijavu
     app.include_router(module.router, dependencies=[Depends(get_current_user)])
 
 

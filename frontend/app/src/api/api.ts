@@ -1,7 +1,7 @@
 // API sloj: JEDINO mjesto gdje frontend dobija podatke.
 // Uz svaku funkciju piše koja baza stoji iza nje. Vite prosljeđuje /api na backend.
 
-import type { Comment, FollowList, NowListening, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch, UserSummary } from '../types'
+import type { Comment, FollowList, NowListening, Playlist, PlaylistSummary, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch, UserSummary } from '../types'
 
 // Token je u sessionStorage: prijava važi za ovaj tab, pa dva taba mogu biti dva korisnika.
 const TOKEN_KEY = 'vinyl-token'
@@ -52,6 +52,13 @@ const post = <T = void>(path: string, body?: unknown) => http<T>('POST', path, b
 /** Uključi = POST, isključi = DELETE (lajk, praćenje) */
 const toggle = (path: string, on: boolean) => http<void>(on ? 'POST' : 'DELETE', path)
 const enc = encodeURIComponent
+
+/** null umjesto greške kad traženo ne postoji */
+const orNull = <T>(request: Promise<T>): Promise<T | null> =>
+  request.catch((e) => {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  })
 
 // ───────── Prijava ─────────
 
@@ -133,14 +140,7 @@ export const getGenreSongs = (genre: string) => get<Song[]>(`/genres/${enc(genre
 // ───────── Profil ─────────
 
 /** Postgres (bio) + Neo4j N6/N7 + Cassandra: user_stats. null = ne postoji */
-export async function getProfile(name: string): Promise<Profile | null> {
-  try {
-    return await get<Profile>(`/users/${enc(name)}`)
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null
-    throw e
-  }
-}
+export const getProfile = (name: string) => orNull(get<Profile>(`/users/${enc(name)}`))
 
 /** Neo4j: FOLLOWS · Cassandra: dopuni ili očisti feed */
 export const toggleFollow = (name: string, follow: boolean) => toggle(`/users/${enc(name)}/follow`, follow)
@@ -152,10 +152,28 @@ export const getFollowList = (name: string, list: FollowList) => get<UserSummary
 export const getTasteMatch = (name: string) => get<TasteMatch>(`/users/${enc(name)}/taste-match`)
 
 /** Cassandra: posts_by_user / liked_songs_by_user / listening_history_by_user */
-export async function getProfileTab(name: string, tab: ProfileTab): Promise<{ song: Song; when: string; postId?: string }[]> {
+export async function getProfileTab(name: string, tab: Exclude<ProfileTab, 'playlists'>): Promise<{ song: Song; when: string; postId?: string }[]> {
   if (tab === 'posts') {
     const posts = await get<Post[]>(`/users/${enc(name)}/posts`)
     return posts.map((p) => ({ song: p.song, when: p.createdAt, postId: p.id }))
   }
   return get(`/users/${enc(name)}/${tab}`)
 }
+
+// ───────── Plej-liste (Cassandra: playlists_by_user, songs_by_playlist · Neo4j: kopija) ─────────
+
+/** Uz songId svaka lista kaže da li već sadrži tu pjesmu */
+export const getPlaylists = (name: string, songId?: string) =>
+  get<PlaylistSummary[]>(`/users/${enc(name)}/playlists${songId ? `?song_id=${enc(songId)}` : ''}`)
+
+export const createPlaylist = (name: string) => post<PlaylistSummary>('/playlists', { name })
+
+/** null = ne postoji */
+export const getPlaylist = (id: string) => orNull(get<Playlist>(`/playlists/${enc(id)}`))
+
+export const deletePlaylist = (id: string) => http<void>('DELETE', `/playlists/${enc(id)}`)
+
+export const togglePlaylistSong = (id: string, songId: string, add: boolean) => toggle(`/playlists/${enc(id)}/songs/${enc(songId)}`, add)
+
+/** Neo4j N12: pjesme koje su u drugim listama zajedno sa ovima */
+export const getPlaylistSuggestions = (id: string) => get<Song[]>(`/playlists/${enc(id)}/recommendations`)

@@ -13,6 +13,13 @@ export function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('bs-BA')
 }
 
+/** 1 pjesma, 2 pjesme, 5 pjesama, 21 pjesma, 12 pjesama */
+export function songCount(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 14
+  const word = !teen && n % 10 === 1 ? 'pjesma' : !teen && n % 10 >= 2 && n % 10 <= 4 ? 'pjesme' : 'pjesama'
+  return `${n} ${word}`
+}
+
 const PALETTE = ['#ff5a36', '#0f766e', '#d9468f', '#e08a00', '#5b5bd6', '#3a7d44', '#9a3412', '#1d4ed8']
 
 /** Boja avatara iz id-a korisnika: ista osoba uvijek ima istu boju, a ništa se ne čuva u bazi. */

@@ -21,6 +21,9 @@ CREATE CONSTRAINT artist_id IF NOT EXISTS
 CREATE CONSTRAINT genre_name IF NOT EXISTS
   FOR (g:Genre) REQUIRE g.name IS UNIQUE;
 
+CREATE CONSTRAINT playlist_id IF NOT EXISTS
+  FOR (p:Playlist) REQUIRE p.id IS UNIQUE;
+
 // ---------- Obični indeksi ----------
 
 CREATE INDEX user_username IF NOT EXISTS

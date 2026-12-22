@@ -15,7 +15,7 @@ from psycopg.errors import UniqueViolation
 from app.repositories import cassandra_repo as cassandra
 from app.repositories import neo4j_repo as neo4j
 from app.repositories import postgres_repo as postgres
-from app.schemas import NowListening, Post, Song, SongEvent, User
+from app.schemas import NowListening, Playlist, PlaylistSummary, Post, Song, SongEvent, User
 from app.security import hash_password, verify_password
 
 log = logging.getLogger("uvicorn.error")
@@ -110,6 +110,77 @@ def follow(me: dict, other: dict) -> None:
 def unfollow(me: dict, other: dict) -> None:
     neo4j.unfollow(me["id"], other["id"])
     write_copy(f"čišćenje feeda {me['id']} ← {other['id']}", lambda: cassandra.clean_feed(me["id"], other["id"]))
+
+
+# ───────── plej-liste ─────────
+
+MAX_PLAYLISTS = 50
+MAX_PLAYLIST_SONGS = 200  # particija ostaje mala, pa se čita cijela i sortira ovdje
+
+
+class LimitReached(Exception):
+    pass
+
+
+def create_playlist(me: dict, name: str) -> PlaylistSummary:
+    if len(cassandra.playlists(me["id"], MAX_PLAYLISTS)) == MAX_PLAYLISTS:
+        raise LimitReached(f"Možeš imati najviše {MAX_PLAYLISTS} plej-listi")
+    playlist_id = cassandra.add_playlist(me, name, now())
+    write_copy(f"Playlist {playlist_id}", lambda: neo4j.save_playlist(me["id"], playlist_id, name))
+    return PlaylistSummary(id=playlist_id, name=name, song_count=0, covers=[])
+
+
+def delete_playlist(me: dict, playlist_id: UUID) -> bool:
+    if not cassandra.remove_playlist(me["id"], playlist_id):
+        return False
+    write_copy(f"brisanje Playlist {playlist_id}", lambda: neo4j.remove_playlist(playlist_id))
+    return True
+
+
+def add_to_playlist(me: dict, playlist_id: UUID, song: dict) -> bool:
+    """False ako lista ne postoji ili nije moja."""
+    rows = cassandra.playlist_rows([playlist_id])[0]
+    if not rows or rows[0].owner_id != me["id"]:
+        return False
+    songs = cassandra.playlist_songs(rows)
+    if any(r.song_id == song["id"] for r in songs):
+        return True  # već je tu; ne mijenjaj joj mjesto
+    if len(songs) >= MAX_PLAYLIST_SONGS:
+        raise LimitReached(f"Plej-lista može imati najviše {MAX_PLAYLIST_SONGS} pjesama")
+    if not cassandra.add_playlist_song(me["id"], playlist_id, song, now()):
+        return False  # obrisana u međuvremenu
+    write_copy(f"CONTAINS {playlist_id} {song['id']}", lambda: neo4j.add_playlist_song(playlist_id, song["id"]))
+    return True
+
+
+def remove_from_playlist(me: dict, playlist_id: UUID, song_id: str) -> bool:
+    if not cassandra.remove_playlist_song(me["id"], playlist_id, song_id):
+        return False
+    write_copy(f"uklanjanje CONTAINS {playlist_id} {song_id}", lambda: neo4j.remove_playlist_song(playlist_id, song_id))
+    return True
+
+
+def playlists(user: dict, song_id: str | None) -> list[PlaylistSummary]:
+    lists = cassandra.playlists(user["id"], MAX_PLAYLISTS)
+    result = []
+    for p, rows in zip(lists, cassandra.playlist_rows([p.playlist_id for p in lists])):
+        songs = cassandra.playlist_songs(rows)
+        result.append(PlaylistSummary(id=p.playlist_id, name=p.name, song_count=len(songs),
+                                      covers=[r.cover_url for r in songs if r.cover_url][:4],
+                                      contains_song=any(r.song_id == song_id for r in songs)))
+    return result
+
+
+def playlist(me: dict, playlist_id: UUID) -> Playlist | None:
+    rows = cassandra.playlist_rows([playlist_id])[0]
+    if not rows or rows[0].owner_id is None:
+        return None
+    songs = [_row_song(r) for r in cassandra.playlist_songs(rows)]
+    liked = cassandra.liked_song_ids(me["id"], [s.id for s in songs])
+    for s in songs:
+        s.liked_by_me = s.id in liked
+    return Playlist(id=playlist_id, name=rows[0].name, songs=songs,
+                    owner=User(id=rows[0].owner_id, username=rows[0].owner_name))
 
 
 # ───────── čitanja ─────────

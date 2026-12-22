@@ -25,6 +25,7 @@ Prvo pokretanje traje nekoliko minuta (preuzimanje image-a, Cassandra se pali ~1
 
 ```powershell
 docker compose exec backend python -m seed.seed           # napuni prazne baze (~15 s)
+docker compose exec backend python -m seed.seed --playlists  # samo dodaj plej-liste u ranije napunjene baze
 docker compose exec backend python -m seed.check          # da li se baze slažu i da li su preporuke smislene
 docker compose exec backend python -m seed.seed --reset   # OBRIŠE SVE podatke pa napuni ponovo
 ```

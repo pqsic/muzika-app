@@ -90,4 +90,20 @@ export interface TasteMatch {
 }
 
 export type FollowList = 'followers' | 'following'
-export type ProfileTab = 'posts' | 'likes' | 'history'
+/** Cassandra: playlists_by_user + songs_by_playlist */
+export interface PlaylistSummary {
+  id: string
+  name: string
+  songCount: number
+  covers: string[]
+  containsSong: boolean
+}
+
+export interface Playlist {
+  id: string
+  name: string
+  owner: UserSummary
+  songs: Song[]
+}
+
+export type ProfileTab = 'posts' | 'playlists' | 'likes' | 'history'

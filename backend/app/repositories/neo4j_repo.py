@@ -1,4 +1,4 @@
-"""Upiti nad Neo4j. Oznake N1–N11 su iz neo4j-model.md, gdje je i obrazloženje."""
+"""Upiti nad Neo4j. Oznake N1–N12 su iz neo4j-model.md, gdje je i obrazloženje."""
 import re
 from datetime import datetime
 from uuid import UUID
@@ -229,3 +229,35 @@ def friends_of_friends(user_id: UUID) -> list[dict]:
         RETURN fof.id AS id, fof.username AS username,
                count(DISTINCT f) AS mutual, collect(DISTINCT f.username)[..3] AS via
         ORDER BY mutual DESC LIMIT 10""", id=user_id)
+
+
+# ───────── plej-liste (kopija iz Cassandre) ─────────
+
+def save_playlist(owner_id: UUID, playlist_id: UUID, name: str) -> None:
+    _run("""MATCH (u:User {id: $owner})
+        MERGE (p:Playlist {id: $id}) SET p.name = $name
+        MERGE (u)-[:CREATED]->(p)""", owner=owner_id, id=playlist_id, name=name)
+
+
+def remove_playlist(playlist_id: UUID) -> None:
+    _run("MATCH (p:Playlist {id: $id}) DETACH DELETE p", id=playlist_id)
+
+
+def add_playlist_song(playlist_id: UUID, song_id: str) -> None:
+    _run("MATCH (p:Playlist {id: $id}), (s:Song {id: $song}) MERGE (p)-[:CONTAINS]->(s)", id=playlist_id, song=song_id)
+
+
+def remove_playlist_song(playlist_id: UUID, song_id: str) -> None:
+    _run("MATCH (:Playlist {id: $id})-[r:CONTAINS]->(:Song {id: $song}) DELETE r", id=playlist_id, song=song_id)
+
+
+def songs_for_playlist(playlist_id: UUID) -> list[dict]:
+    """N12: pjesme koje su u drugim listama zajedno sa pjesmama iz ove"""
+    return _run(f"""
+        MATCH (p:Playlist {{id: $id}})-[:CONTAINS]->(x:Song)<-[:CONTAINS]-(other:Playlist)
+        WITH p, other, count(x) AS common
+        MATCH (other)-[:CONTAINS]->(s:Song)
+        WHERE NOT (p)-[:CONTAINS]->(s)
+        WITH s, sum(common) AS score, count(other) AS lists
+        ORDER BY score DESC, lists DESC LIMIT 6
+        RETURN {_SONG}""", id=playlist_id)

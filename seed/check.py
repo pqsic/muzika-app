@@ -73,6 +73,14 @@ def main() -> None:
         stats = {str(r.user_id): r for r in cs.execute("SELECT * FROM user_stats")}
         check("user_stats = Neo4j", all((stats[u].like_count or 0, stats[u].play_count or 0) == (graph[u]["likes"], graph[u]["plays"]) for u in users))
 
+        lists = {r["id"]: set(r["s"]) for r in g.run(
+            "MATCH (p:Playlist) OPTIONAL MATCH (p)-[:CONTAINS]->(s) RETURN p.id AS id, collect(s.id) AS s")}
+        stored: dict[str, set] = {str(r.playlist_id): set() for r in cs.execute("SELECT playlist_id FROM playlists_by_user")}
+        for r in cs.execute("SELECT playlist_id, song_id FROM songs_by_playlist"):
+            if r.song_id:
+                stored.setdefault(str(r.playlist_id), set()).add(r.song_id)
+        check("plej-liste = Neo4j", stored == lists, f"({len(lists)})")
+
         # ── feed = moje objave + objave ljudi koje pratim, zadnjih 30 dana ──
         query = cs.prepare("SELECT post_id, author_id, ttl(author_id) AS t FROM feed_by_user WHERE user_id = ?")
         feeds = {str(i[0]): list(res.result_or_exc) for i, res in zip(ids, execute_concurrent_with_args(cs, query, ids))}

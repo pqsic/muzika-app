@@ -7,6 +7,7 @@ import { PlayerProvider } from './player/PlayerContext'
 import { SessionProvider } from './session/SessionContext'
 import { AuthPage } from './pages/AuthPage'
 import { HomePage } from './pages/HomePage'
+import { PlaylistPage } from './pages/PlaylistPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SearchPage } from './pages/SearchPage'
 
@@ -36,6 +37,7 @@ export default function App() {
               <Route index element={<HomePage />} />
               <Route path="istrazi" element={<SearchPage />} />
               <Route path="u/:username" element={<ProfilePage />} />
+              <Route path="plej-lista/:id" element={<PlaylistPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

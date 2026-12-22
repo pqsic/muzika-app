@@ -2,17 +2,19 @@ import { useState } from 'react'
 import { IconUserCheck, IconUserPlus } from '@tabler/icons-react'
 import { useParams } from 'react-router-dom'
 import type { FollowList, ProfileTab, Song } from '../types'
-import { getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
+import { deletePost, getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
 import { useSession } from '../session/SessionContext'
 import { useLoad } from '../useLoad'
 import { Avatar } from '../components/Avatar'
 import { Cover } from '../components/Cover'
-import { DeletePostButton } from '../components/DeletePostButton'
+import { DeleteButton } from '../components/DeleteButton'
 import { FollowDialog } from '../components/FollowDialog'
+import { PlaylistGrid } from '../components/PlaylistGrid'
 import { avatarColor, cx, timeAgo } from '../utils'
 
 const tabs: { key: ProfileTab; label: string }[] = [
   { key: 'posts', label: 'Objave' },
+  { key: 'playlists', label: 'Plej-liste' },
   { key: 'likes', label: 'Lajkovano' },
   { key: 'history', label: 'Nedavno slušano' },
 ]
@@ -38,7 +40,7 @@ function ProfileView({ username }: { username: string }) {
   const { data: match } = useLoad('match', async () => (isMe ? null : getTasteMatch(username)))
   const { last: loadedTab, failed: tabFailed } = useLoad(`${tab}-${tab === 'likes' ? version : 0}`, async () => ({
     tab,
-    items: await getProfileTab(username, tab),
+    items: tab === 'playlists' ? [] : await getProfileTab(username, tab), // liste učitava PlaylistGrid
   }))
   const visible = ({ song, postId }: { song: Song; postId?: string }) =>
     postId ? !deleted.includes(postId) : !(isMe && tab === 'likes') || isLiked(song)
@@ -138,7 +140,7 @@ function ProfileView({ username }: { username: string }) {
         )}
       </div>
 
-      <div className="mb-5 flex gap-2.5">
+      <div className="mb-5 flex flex-wrap gap-2.5">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -154,7 +156,9 @@ function ProfileView({ username }: { username: string }) {
         ))}
       </div>
 
-      {items === undefined ? (
+      {tab === 'playlists' ? (
+        <PlaylistGrid username={username} isMe={isMe} />
+      ) : items === undefined ? (
         <p className="text-muted">{tabFailed ? 'Nije se učitalo.' : 'Učitavam…'}</p>
       ) : items.length === 0 ? (
         <p className="text-muted">Ovdje još nema ništa.</p>
@@ -167,7 +171,7 @@ function ProfileView({ username }: { username: string }) {
               <span className="block truncate text-sm text-muted">{song.artist}</span>
               <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted">
                 {timeAgo(when)}
-                {isMe && postId && <DeletePostButton postId={postId} onDeleted={() => setDeleted((d) => [...d, postId])} />}
+                {isMe && postId && <DeleteButton label="Obriši objavu" remove={() => deletePost(postId)} onDeleted={() => setDeleted((d) => [...d, postId])} />}
               </div>
             </div>
           ))}

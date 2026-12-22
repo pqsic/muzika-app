@@ -159,3 +159,34 @@ CREATE TABLE IF NOT EXISTS song_stats (
     like_count   counter,
     play_count   counter
 );
+
+
+-- =====================================================================
+--  PLEJ-LISTE
+-- =====================================================================
+
+-- T12 Q12: Plej-liste jednog korisnika (tab na profilu), najnovije prve
+CREATE TABLE IF NOT EXISTS playlists_by_user (
+    user_id       uuid,
+    playlist_id   timeuuid,
+    name          text,
+    PRIMARY KEY ((user_id), playlist_id)
+) WITH CLUSTERING ORDER BY (playlist_id DESC);
+
+-- T13 Q13: Jedna plej-lista sa pjesmama: jedna particija
+--     STATIC kolone (ime, vlasnik) postoje jednom po listi, a ne uz svaku pjesmu
+--     song_id u ključu = ista pjesma ne može dvaput. Redoslijed (added_at) sortira
+--     backend, jer lista ima najviše 200 pjesama
+CREATE TABLE IF NOT EXISTS songs_by_playlist (
+    playlist_id   timeuuid,
+    name          text static,
+    owner_id      uuid static,
+    owner_name    text static,
+    song_id       text,
+    song_title    text,
+    artist_name   text,
+    album_name    text,
+    cover_url     text,
+    added_at      timestamp,
+    PRIMARY KEY ((playlist_id), song_id)
+);

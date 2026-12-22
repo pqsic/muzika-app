@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import { IconTrash } from '@tabler/icons-react'
-import { deletePost } from '../api/api'
 
-/** Kanta na mojoj objavi: prvi klik pita, drugi briše */
-export function DeletePostButton({ postId, onDeleted }: { postId: string; onDeleted: () => void }) {
+interface Props {
+  label: string
+  remove: () => Promise<void>
+  onDeleted: () => void
+}
+
+/** Kanta: prvi klik pita, drugi briše */
+export function DeleteButton({ label, remove: send, onDeleted }: Props) {
   const [step, setStep] = useState<'idle' | 'asking' | 'deleting' | 'failed'>('idle')
 
   const remove = async () => {
     setStep('deleting')
     try {
-      await deletePost(postId)
+      await send()
       onDeleted()
     } catch {
       setStep('failed')
@@ -18,7 +23,7 @@ export function DeletePostButton({ postId, onDeleted }: { postId: string; onDele
 
   if (step === 'idle') {
     return (
-      <button type="button" onClick={() => setStep('asking')} aria-label="Obriši objavu" title="Obriši objavu" className="cursor-pointer text-muted hover:text-coral">
+      <button type="button" onClick={() => setStep('asking')} aria-label={label} title={label} className="cursor-pointer text-muted hover:text-coral">
         <IconTrash size={18} />
       </button>
     )

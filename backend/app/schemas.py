@@ -98,6 +98,30 @@ class NowListening(Schema):
     last_seen: datetime
 
 
+class NewPlaylist(Schema):
+    name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class PlaylistSummary(Schema):
+    id: UUID
+    name: str
+    song_count: int
+    covers: list[str]  # do 4 omota za sličicu liste
+    contains_song: bool = False  # za prozor "Dodaj u plej-listu"
+
+
+class Playlist(Schema):
+    id: UUID
+    name: str
+    owner: User
+    songs: list[Song]
+
+
 class GenreScore(Schema):
     name: str
     score: int

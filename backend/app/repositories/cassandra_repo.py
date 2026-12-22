@@ -1,4 +1,4 @@
-"""Upiti nad Cassandrom. Oznake T1–T11 su iz cassandra-model.md.
+"""Upiti nad Cassandrom. Oznake T1–T13 su iz cassandra-model.md.
 
 Svako čitanje ide u jednu particiju (izuzetak: brojači za objave na ekranu, IN po ključu).
 """
@@ -7,6 +7,7 @@ from functools import lru_cache
 from uuid import UUID
 
 from cassandra.concurrent import execute_concurrent_with_args
+from cassandra.query import BatchStatement
 from cassandra.util import datetime_from_uuid1, min_uuid_from_time, uuid_from_time
 
 from app.db.cassandra import get_session
@@ -253,3 +254,60 @@ def song_stats(song_id: str) -> dict:
     """Q11"""
     row = _run("SELECT like_count, play_count FROM song_stats WHERE song_id = ?", song_id).one()
     return {k: v or 0 for k, v in row._asdict().items()} if row else {"like_count": 0, "play_count": 0}
+
+
+# ───────── plej-liste: T12, T13 ─────────
+
+def add_playlist(owner: dict, name: str, at: datetime) -> UUID:
+    """Logged batch: lista se pojavi u obje tabele ili ni u jednoj."""
+    playlist_id = uuid_from_time(at)
+    batch = BatchStatement()
+    batch.add(_prepare("INSERT INTO playlists_by_user (user_id, playlist_id, name) VALUES (?, ?, ?)"),
+              (owner["id"], playlist_id, name))
+    batch.add(_prepare("INSERT INTO songs_by_playlist (playlist_id, name, owner_id, owner_name) VALUES (?, ?, ?, ?)"),
+              (playlist_id, name, owner["id"], owner["username"]))
+    get_session().execute(batch)
+    return playlist_id
+
+
+def remove_playlist(owner_id: UUID, playlist_id: UUID) -> bool:
+    """False ako lista ne postoji ili nije njegova (vlasnik je dio ključa)."""
+    if not _run("DELETE FROM playlists_by_user WHERE user_id = ? AND playlist_id = ? IF EXISTS",
+                owner_id, playlist_id).was_applied:
+        return False
+    _run("DELETE FROM songs_by_playlist WHERE playlist_id = ?", playlist_id)
+    return True
+
+
+def playlists(user_id: UUID, limit: int) -> list:
+    """Q12"""
+    return list(_run("SELECT * FROM playlists_by_user WHERE user_id = ? LIMIT ?", user_id, limit))
+
+
+def playlist_rows(playlist_ids: list[UUID]) -> list[list]:
+    """Q13 za više lista: po jedna particija, paralelno. Prazna lista ima jedan red bez pjesme (samo static)."""
+    if not playlist_ids:
+        return []
+    results = execute_concurrent_with_args(
+        get_session(), _prepare("SELECT * FROM songs_by_playlist WHERE playlist_id = ?"),
+        [(i,) for i in playlist_ids], raise_on_first_error=True)
+    return [list(r.result_or_exc) for r in results]
+
+
+def playlist_songs(rows: list) -> list:
+    """Redovi sa pjesmama, redom kojim su dodate."""
+    return sorted((r for r in rows if r.song_id is not None), key=lambda r: (r.added_at, r.song_id))
+
+
+def add_playlist_song(owner_id: UUID, playlist_id: UUID, song: dict, at: datetime) -> bool:
+    """IF nad static kolonom: upiše se samo ako lista (još) postoji i njegova je."""
+    return _run("""UPDATE songs_by_playlist
+                   SET song_title = ?, artist_name = ?, album_name = ?, cover_url = ?, added_at = ?
+                   WHERE playlist_id = ? AND song_id = ? IF owner_id = ?""",
+                song["title"], song["artist"], song["album"], song["cover_url"], at,
+                playlist_id, song["id"], owner_id).was_applied
+
+
+def remove_playlist_song(owner_id: UUID, playlist_id: UUID, song_id: str) -> bool:
+    return _run("DELETE FROM songs_by_playlist WHERE playlist_id = ? AND song_id = ? IF owner_id = ?",
+                playlist_id, song_id, owner_id).was_applied

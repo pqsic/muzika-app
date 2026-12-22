@@ -3,10 +3,11 @@ import type { FormEvent } from 'react'
 import { IconHeart, IconMessageCircle, IconPlus, IconSend } from '@tabler/icons-react'
 import { Link } from 'react-router-dom'
 import type { Comment, Post } from '../types'
-import { addComment, getComments, togglePostLike } from '../api/api'
+import { addComment, deletePost, getComments, togglePostLike } from '../api/api'
 import { Avatar } from './Avatar'
 import { Cover } from './Cover'
-import { DeletePostButton } from './DeletePostButton'
+import { AddToPlaylist } from './AddToPlaylist'
+import { DeleteButton } from './DeleteButton'
 import { useSession } from '../session/SessionContext'
 import { cx, timeAgo } from '../utils'
 
@@ -57,7 +58,7 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
           <span className="text-[13px] text-muted">· {timeAgo(post.createdAt)}</span>
           {post.author.id === me.id && (
             <span className="ml-auto">
-              <DeletePostButton postId={post.id} onDeleted={onDeleted} />
+              <DeleteButton label="Obriši objavu" remove={() => deletePost(post.id)} onDeleted={onDeleted} />
             </span>
           )}
         </div>
@@ -79,10 +80,10 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
             <IconMessageCircle size={18} />
             {post.commentCount}
           </button>
-          <button type="button" className={cx(pill, 'border-line bg-paper hover:border-ink')}>
+          <AddToPlaylist song={post.song} className={cx(pill, 'border-line bg-paper hover:border-ink')}>
             <IconPlus size={18} />
             Plej-lista
-          </button>
+          </AddToPlaylist>
           <div className="ml-auto flex gap-1.5">
             {post.song.genres.map((g) => (
               <span key={g} className="rounded-full bg-cream px-2.5 py-1 text-xs font-medium text-muted">
