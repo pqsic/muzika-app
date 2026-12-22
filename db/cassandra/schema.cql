@@ -38,8 +38,10 @@ CREATE TABLE IF NOT EXISTS now_listening_by_user (
     PRIMARY KEY ((user_id), friend_id)
 ) WITH default_time_to_live = 300;
 
--- T2  Q2: Feed: objave ljudi koje pratim, najnovije prvo
---     Fan-out on write: objava se kopira u feed svakog pratioca
+-- T2  Q2: Feed: moje objave i objave ljudi koje pratim, najnovije prvo
+--     Fan-out on write: objava se kopira u feed svakog pratioca i samog autora
+--     Zaprati = dopuni feed iz posts_by_user (TTL = 30 dana minus starost objave)
+--     Otprati = obriši objave tog autora iz feeda
 CREATE TABLE IF NOT EXISTS feed_by_user (
     user_id        uuid,
     post_id        timeuuid,
