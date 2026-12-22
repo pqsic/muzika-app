@@ -82,6 +82,7 @@ services:
     volumes:
       - ./backend/app:/code/app     # izmjene koda se odmah vide (hot reload)
       - ./db:/code/db:ro            # šeme (Neo4j constraints se izvrše pri pokretanju)
+      - ./seed:/code/seed           # katalog i testni podaci (python -m seed.seed)
     depends_on:
       cassandra-init:
         condition: service_completed_successfully

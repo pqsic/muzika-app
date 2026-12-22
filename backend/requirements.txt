@@ -4,3 +4,4 @@ pydantic-settings>=2.4
 cassandra-driver>=3.29
 neo4j>=5.20
 psycopg[binary]>=3.2
+bcrypt>=4.2
