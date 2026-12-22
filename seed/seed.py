@@ -144,7 +144,7 @@ def build(catalog: dict) -> dict:
 def seed_postgres(d: dict) -> None:
     # Isti hash za sve testne naloge: bcrypt je namjerno spor, a lozinka je ista
     pw = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()
-    with postgres.get_conn().cursor() as cur:
+    with postgres.get_pool().connection() as conn, conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO users (id, username, email, password_hash, display_name, bio) VALUES (%s, %s, %s, %s, %s, %s)",
             [(u["id"], u["username"], f"{u['username']}@example.com", pw, u["display_name"], u["bio"]) for u in d["users"]],
@@ -238,7 +238,8 @@ def seed_cassandra(d: dict) -> None:
 # ───────────────────────── pokretanje ─────────────────────────
 
 def is_empty() -> bool:
-    users = postgres.get_conn().execute("SELECT count(*) FROM users").fetchone()[0]
+    with postgres.get_pool().connection() as conn:
+        users = conn.execute("SELECT count(*) FROM users").fetchone()[0]
     with neo4j.get_driver().session() as s:
         nodes = s.run("MATCH (n) RETURN count(n) AS n").single()["n"]
     session = cassandra.get_session()
@@ -247,7 +248,8 @@ def is_empty() -> bool:
 
 
 def reset() -> None:
-    postgres.get_conn().execute("TRUNCATE users")
+    with postgres.get_pool().connection() as conn:
+        conn.execute("TRUNCATE users")
     with neo4j.get_driver().session() as s:
         s.run("MATCH (n) CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 1000 ROWS").consume()
     for t in TABLES:

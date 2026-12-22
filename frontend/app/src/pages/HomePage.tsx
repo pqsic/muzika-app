@@ -57,7 +57,7 @@ export function HomePage() {
           {failed && <p className="mb-4 text-coral">Feed se nije učitao. Provjeri da li backend radi.</p>}
           {feed === null && !failed && <p className="text-muted">Učitavam feed…</p>}
           {feed?.length === 0 && <p className="text-muted">Zaprati nekoga da vidiš njihove objave.</p>}
-          {feed?.map((p) => <PostCard key={p.id} post={p} />)}
+          {feed?.map((p) => <PostCard key={p.id} post={p} onDeleted={() => setFeed((f) => f?.filter((x) => x.id !== p.id) ?? null)} />)}
           {hasMore && (
             <button type="button" onClick={loadMore} className="w-full cursor-pointer rounded-full border border-line bg-paper py-3 font-semibold hover:border-ink">
               Učitaj još

@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { isSignedIn, setSignOutHandler } from './api/api'
 import { Header } from './components/Header'
 import { Player } from './components/Player'
 import { PlayerProvider } from './player/PlayerContext'
 import { SessionProvider } from './session/SessionContext'
+import { AuthPage } from './pages/AuthPage'
 import { HomePage } from './pages/HomePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SearchPage } from './pages/SearchPage'
@@ -20,6 +23,10 @@ function Layout() {
 }
 
 export default function App() {
+  const [signedIn, setSignedIn] = useState(isSignedIn)
+  useEffect(() => setSignOutHandler(() => setSignedIn(false)), [])
+
+  if (!signedIn) return <AuthPage onSignedIn={() => setSignedIn(true)} />
   return (
     <SessionProvider>
       <PlayerProvider>

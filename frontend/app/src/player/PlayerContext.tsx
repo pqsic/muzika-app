@@ -78,6 +78,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     wanted.current = playing
   }, [playing])
 
+  // Odjava: zaustavi zvuk i odbaci odgovor koji još nije stigao
+  useEffect(
+    () => () => {
+      request.current++
+      audio.current?.pause()
+    },
+    [],
+  )
+
   // Napredak: iz zvuka ako postoji; bez isječka se samo broji. Dok se link učitava, stoji.
   useEffect(() => {
     if (!playing) return

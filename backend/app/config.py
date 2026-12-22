@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     postgres_user: str = "music"
     postgres_password: str
 
+    # Potpis tokena za prijavu; prazno = nasumičan pri svakom pokretanju
+    jwt_secret: str = ""
+
     # Putanja do foldera sa šemama (u Dockeru je montiran na /code/db)
     db_schema_dir: str = "/code/db"
 

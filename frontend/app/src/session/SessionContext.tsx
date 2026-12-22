@@ -33,7 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (failed) {
     return (
       <p className="mx-auto max-w-md p-10 text-center text-muted">
-        Ne mogu da učitam korisnika. Provjeri da li backend radi (<code>docker compose up -d</code>), da li je baza napunjena i da li korisnik postoji.
+        Ne mogu da učitam tvoj profil. Provjeri da li backend radi (<code>docker compose up -d</code>), pa osvježi stranicu.
       </p>
     )
   }

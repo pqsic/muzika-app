@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { IconUserCheck, IconUserPlus } from '@tabler/icons-react'
 import { useParams } from 'react-router-dom'
-import type { ProfileTab } from '../types'
+import type { FollowList, ProfileTab, Song } from '../types'
 import { getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
 import { useSession } from '../session/SessionContext'
 import { useLoad } from '../useLoad'
 import { Avatar } from '../components/Avatar'
 import { Cover } from '../components/Cover'
+import { DeletePostButton } from '../components/DeletePostButton'
+import { FollowDialog } from '../components/FollowDialog'
 import { avatarColor, cx, timeAgo } from '../utils'
 
 const tabs: { key: ProfileTab; label: string }[] = [
@@ -23,14 +25,25 @@ export function ProfilePage() {
 }
 
 function ProfileView({ username }: { username: string }) {
-  const { me } = useSession()
+  const { me, isLiked, likesVersion } = useSession()
   const isMe = username === me.username
 
   const [tab, setTab] = useState<ProfileTab>('posts')
+  const [deleted, setDeleted] = useState<string[]>([]) // objave obrisane od otvaranja profila
+  const [openList, setOpenList] = useState<FollowList | null>(null)
   const [followedNow, setFollowedNow] = useState<boolean>() // promjena od otvaranja profila
-  const { data: loaded, failed } = useLoad('profile', () => getProfile(username))
+  // Moj lajk mijenja moj profil (broj lajkova, ukus, tab Lajkovano), pa se tada ponovo učita
+  const version = isMe ? likesVersion : 0
+  const { last: loaded, failed } = useLoad(`profile-${version}`, () => getProfile(username))
   const { data: match } = useLoad('match', async () => (isMe ? null : getTasteMatch(username)))
-  const { data: items, failed: tabFailed } = useLoad(tab, () => getProfileTab(username, tab))
+  const { last: loadedTab, failed: tabFailed } = useLoad(`${tab}-${tab === 'likes' ? version : 0}`, async () => ({
+    tab,
+    items: await getProfileTab(username, tab),
+  }))
+  const visible = ({ song, postId }: { song: Song; postId?: string }) =>
+    postId ? !deleted.includes(postId) : !(isMe && tab === 'likes') || isLiked(song)
+  // Dok se drugi tab učitava ne prikazuj stari; odlajkovana pjesma nestaje odmah
+  const items = loadedTab?.tab === tab ? loadedTab.items.filter(visible) : undefined
 
   const followed = followedNow ?? loaded?.followedByMe ?? false
   const profile = loaded && {
@@ -39,7 +52,7 @@ function ProfileView({ username }: { username: string }) {
     followers: loaded.followers + Number(followed) - Number(loaded.followedByMe),
   }
 
-  if (failed) return <p className="text-coral">Profil se nije učitao. Provjeri da li backend radi.</p>
+  if (failed && !loaded) return <p className="text-coral">Profil se nije učitao. Provjeri da li backend radi.</p>
   if (profile === undefined) return <p className="text-muted">Učitavam profil…</p>
   if (profile === null) return <p className="text-muted">Korisnik „{username}” ne postoji.</p>
 
@@ -56,6 +69,7 @@ function ProfileView({ username }: { username: string }) {
 
   return (
     <>
+      {openList && <FollowDialog username={username} list={openList} onClose={() => setOpenList(null)} />}
       <div className="mb-6 grid grid-cols-[auto_1fr_auto] items-center gap-7 rounded-[28px] border border-line bg-paper p-7 max-md:grid-cols-1">
         <span className="rounded-full p-[6px]" style={{ boxShadow: `0 0 0 2px ${avatarColor(profile.user.id)}` }}>
           <Avatar user={profile.user} size={130} link={false} />
@@ -64,14 +78,15 @@ function ProfileView({ username }: { username: string }) {
           <h1 className="font-display text-[42px] leading-none font-bold">{profile.user.username}</h1>
           <p className="mt-1.5 mb-3.5 text-muted">{profile.bio}</p>
           <div className="flex gap-7">
-            {[
-              [profile.followers, 'pratilaca'],
-              [profile.following, 'prati'],
-              [profile.likeCount, 'lajka'],
-              [profile.playCount, 'preslušano'],
-            ].map(([n, label]) => (
+            {([[profile.followers, 'pratilaca', 'followers'], [profile.following, 'prati', 'following']] as const).map(([n, label, list]) => (
+              <button key={list} type="button" onClick={() => setOpenList(list)} className="group cursor-pointer text-left">
+                <b className="block font-display text-2xl">{fmtNum(n)}</b>
+                <span className="text-[13px] text-muted group-hover:text-ink group-hover:underline">{label}</span>
+              </button>
+            ))}
+            {([[profile.likeCount, 'lajka'], [profile.playCount, 'preslušano']] as const).map(([n, label]) => (
               <div key={label}>
-                <b className="block font-display text-2xl">{fmtNum(n as number)}</b>
+                <b className="block font-display text-2xl">{fmtNum(n)}</b>
                 <span className="text-[13px] text-muted">{label}</span>
               </div>
             ))}
@@ -145,12 +160,15 @@ function ProfileView({ username }: { username: string }) {
         <p className="text-muted">Ovdje još nema ništa.</p>
       ) : (
         <div className="grid grid-cols-5 gap-4 max-lg:grid-cols-3 max-sm:grid-cols-2">
-          {items.map(({ song, when }) => (
-            <div key={song.id + when}>
+          {items.map(({ song, when, postId }) => (
+            <div key={postId ?? song.id + when}>
               <Cover song={song} className="aspect-square w-full text-base" />
               <b className="mt-2.5 block truncate font-semibold">{song.title}</b>
               <span className="block truncate text-sm text-muted">{song.artist}</span>
-              <span className="text-sm text-muted">{timeAgo(when)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted">
+                {timeAgo(when)}
+                {isMe && postId && <DeletePostButton postId={postId} onDeleted={() => setDeleted((d) => [...d, postId])} />}
+              </div>
             </div>
           ))}
         </div>

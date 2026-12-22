@@ -33,6 +33,13 @@ def create_post(me: CurrentUser, body: NewPost) -> Post:
     return services.create_post(me, get_song(body.song_id), body.caption.strip())
 
 
+@router.delete("/posts/{post_id}", status_code=204)
+def delete_post(me: CurrentUser, post_id: UUID) -> None:
+    """Samo svoju objavu; za tuđu je odgovor isti kao za nepostojeću."""
+    if post_id.version != 1 or not services.delete_post(me, post_id):
+        raise HTTPException(404, "Objava ne postoji")
+
+
 @router.post("/posts/{post_id}/like", status_code=204)
 def like(me: CurrentUser, post_id: TargetPostId) -> None:
     cassandra_repo.add_post_like(me["id"], post_id, services.now())

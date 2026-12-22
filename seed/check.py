@@ -55,18 +55,18 @@ def main() -> None:
     cassandra.connect()
     neo4j.connect()
     postgres.connect()
-    pg, cs = postgres.get_conn(), cassandra.get_session()
-    with neo4j.get_driver().session() as g:
+    cs = cassandra.get_session()
+    with neo4j.get_driver().session() as g, postgres.get_pool().connection() as pg:
         # bio ima oblik "Najviše slušam: Rock, Indie.": odatle znamo ukus koji je seed zadao
         users = {str(i): (name, re.findall(r"[\w-]+", bio.split(":")[1]))
-                 for i, name, bio in pg.execute("SELECT id, username, bio FROM users")}
+                 for i, name, bio in pg.execute("SELECT id, username, bio FROM users WHERE bio LIKE 'Najviše slušam:%'")}
         ids = [(uuid.UUID(u),) for u in users]
 
         # ── baze se slažu ──
         graph = {r["id"]: r for r in g.run("""MATCH (u:User) RETURN u.id AS id,
             COUNT { (u)-[:LIKED]->() } AS likes,
             reduce(n = 0, c IN [(u)-[l:LISTENED]->() | l.count] | n + c) AS plays""")}
-        check("isti korisnici u Postgresu i Neo4j", set(graph) == set(users), f"({len(users)})")
+        check("isti korisnici u Postgresu i Neo4j", set(graph) == {str(i) for i, in pg.execute("SELECT id FROM users")}, f"({len(graph)})")
         for table, field in [("liked_songs_by_user", "likes"), ("song_likes_by_user", "likes"), ("listening_history_by_user", "plays")]:
             rows = Counter(str(r.user_id) for r in cs.execute(f"SELECT user_id FROM {table}"))
             check(f"{table} = Neo4j", all(rows[u] == graph[u][field] for u in users), f"({sum(rows.values())})")

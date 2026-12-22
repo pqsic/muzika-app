@@ -1,18 +1,23 @@
 // API sloj: JEDINO mjesto gdje frontend dobija podatke.
 // Uz svaku funkciju piše koja baza stoji iza nje. Vite prosljeđuje /api na backend.
 
-import type { Comment, NowListening, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch } from '../types'
+import type { Comment, FollowList, NowListening, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch, UserSummary } from '../types'
 
-/**
- * PRIVREMENO, do prijave (faza 5): korisnik se bira sa ?kao=username i pamti se za ovaj tab.
- * Dva taba = dva korisnika, što je zgodno za demo.
- */
-function username(): string {
-  const chosen = new URLSearchParams(window.location.search).get('kao')
-  if (chosen) sessionStorage.setItem('vinyl-user', chosen)
-  return sessionStorage.getItem('vinyl-user') ?? 'amar'
+// Token je u sessionStorage: prijava važi za ovaj tab, pa dva taba mogu biti dva korisnika.
+const TOKEN_KEY = 'vinyl-token'
+let onSignOut = () => {}
+
+export const isSignedIn = () => sessionStorage.getItem(TOKEN_KEY) !== null
+
+/** Poziva se kad se korisnik odjavi ili kad backend odbije token (istekao je). */
+export const setSignOutHandler = (handler: () => void) => {
+  onSignOut = handler
 }
-const ME = username()
+
+export function signOut() {
+  sessionStorage.removeItem(TOKEN_KEY)
+  onSignOut()
+}
 
 export class ApiError extends Error {
   status: number
@@ -23,12 +28,22 @@ export class ApiError extends Error {
 }
 
 async function http<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+  const isForm = body instanceof URLSearchParams // browser sam postavi Content-Type
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-User-Id': encodeURIComponent(ME) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...(body !== undefined && !isForm && { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
-  if (!res.ok) throw new ApiError(res.status, `${method} ${path}: ${res.status}`)
+  if (!res.ok) {
+    // Samo ako je to i dalje isti token: stari odgovor ne smije odjaviti novu prijavu
+    if (res.status === 401 && token && token === sessionStorage.getItem(TOKEN_KEY)) signOut()
+    const detail = await res.json().then((b) => b.detail, () => null)
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : `${method} ${path}: ${res.status}`)
+  }
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
@@ -37,6 +52,24 @@ const post = <T = void>(path: string, body?: unknown) => http<T>('POST', path, b
 /** Uključi = POST, isključi = DELETE (lajk, praćenje) */
 const toggle = (path: string, on: boolean) => http<void>(on ? 'POST' : 'DELETE', path)
 const enc = encodeURIComponent
+
+// ───────── Prijava ─────────
+
+interface Token {
+  access_token: string
+}
+
+/** Postgres (bcrypt hash) · `name` je username ili email */
+export async function login(name: string, password: string) {
+  const token = await post<Token>('/auth/login', new URLSearchParams({ username: name, password }))
+  sessionStorage.setItem(TOKEN_KEY, token.access_token)
+}
+
+/** Postgres: users · Neo4j: čvor User */
+export async function register(username: string, email: string, password: string) {
+  const token = await post<Token>('/auth/register', { username, email, password })
+  sessionStorage.setItem(TOKEN_KEY, token.access_token)
+}
 
 /** Sve tri baze */
 export const getMe = () => get<Profile>('/me')
@@ -64,6 +97,9 @@ export const getFriendsOfFriends = () => get<SuggestedUser[]>('/recommendations/
 
 /** Cassandra: posts_by_user + feed_by_user (fan-out) · Neo4j: ko me prati */
 export const createPost = (song: Song, caption: string) => post<Post>('/posts', { songId: song.id, caption })
+
+/** Samo svoju · Cassandra: posts_by_user + kopije u feedovima, komentari i brojači · Neo4j: ko me prati */
+export const deletePost = (postId: string) => http<void>('DELETE', `/posts/${postId}`)
 
 /** Cassandra: post_likes_by_user + post_stats */
 export const togglePostLike = (postId: string, like: boolean) => toggle(`/posts/${postId}/like`, like)
@@ -109,14 +145,17 @@ export async function getProfile(name: string): Promise<Profile | null> {
 /** Neo4j: FOLLOWS · Cassandra: dopuni ili očisti feed */
 export const toggleFollow = (name: string, follow: boolean) => toggle(`/users/${enc(name)}/follow`, follow)
 
+/** Neo4j: FOLLOWS u jednom ili drugom smjeru */
+export const getFollowList = (name: string, list: FollowList) => get<UserSummary[]>(`/users/${enc(name)}/${list}`)
+
 /** Neo4j N8 */
 export const getTasteMatch = (name: string) => get<TasteMatch>(`/users/${enc(name)}/taste-match`)
 
 /** Cassandra: posts_by_user / liked_songs_by_user / listening_history_by_user */
-export async function getProfileTab(name: string, tab: ProfileTab): Promise<{ song: Song; when: string }[]> {
+export async function getProfileTab(name: string, tab: ProfileTab): Promise<{ song: Song; when: string; postId?: string }[]> {
   if (tab === 'posts') {
     const posts = await get<Post[]>(`/users/${enc(name)}/posts`)
-    return posts.map((p) => ({ song: p.song, when: p.createdAt }))
+    return posts.map((p) => ({ song: p.song, when: p.createdAt, postId: p.id }))
   }
   return get(`/users/${enc(name)}/${tab}`)
 }

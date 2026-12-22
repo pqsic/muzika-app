@@ -1,5 +1,6 @@
-import { IconBell, IconHome, IconSearch, IconUser } from '@tabler/icons-react'
-import { Link, NavLink } from 'react-router-dom'
+import { IconBell, IconHome, IconLogout, IconSearch, IconUser } from '@tabler/icons-react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { signOut } from '../api/api'
 import { useSession } from '../session/SessionContext'
 import { Avatar } from './Avatar'
 import { cx } from '../utils'
@@ -12,6 +13,13 @@ const links = (me: string) => [
 
 export function Header() {
   const { me } = useSession()
+  const navigate = useNavigate()
+
+  const leave = () => {
+    navigate('/', { replace: true }) // sljedeći korisnik počinje od Početne, a ne od mog profila
+    signOut()
+  }
+
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-cream/90 backdrop-blur-md">
       <div className="mx-auto flex h-18 max-w-6xl items-center gap-6 px-7">
@@ -42,6 +50,9 @@ export function Header() {
         <div className="flex items-center gap-4 text-muted">
           <IconBell size={22} />
           <Avatar user={me} size={38} />
+          <button type="button" onClick={leave} aria-label="Odjavi se" title="Odjavi se" className="cursor-pointer hover:text-ink">
+            <IconLogout size={22} />
+          </button>
         </div>
       </div>
     </header>

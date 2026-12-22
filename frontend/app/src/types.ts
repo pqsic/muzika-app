@@ -89,4 +89,5 @@ export interface TasteMatch {
   commonFriends: number
 }
 
+export type FollowList = 'followers' | 'following'
 export type ProfileTab = 'posts' | 'likes' | 'history'

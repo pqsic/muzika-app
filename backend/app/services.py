@@ -8,10 +8,15 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from psycopg.errors import UniqueViolation
 
 from app.repositories import cassandra_repo as cassandra
 from app.repositories import neo4j_repo as neo4j
+from app.repositories import postgres_repo as postgres
 from app.schemas import NowListening, Post, Song, SongEvent, User
+from app.security import hash_password, verify_password
 
 log = logging.getLogger("uvicorn.error")
 
@@ -31,6 +36,32 @@ def write_copy(what: str, write: Callable[[], None], attempts: int = 3) -> None:
                 log.exception("Kopija nije upisana: %s", what)
             else:
                 time.sleep(0.2 * attempt)
+
+
+# ───────── nalog ─────────
+
+class AlreadyTaken(Exception):
+    pass
+
+
+def register(username: str, email: str, password: str) -> dict:
+    try:
+        user = postgres.add_user(uuid4(), username, email, hash_password(password))
+    except UniqueViolation as e:
+        email_taken = "email" in (e.diag.constraint_name or "")
+        raise AlreadyTaken("Email je već zauzet" if email_taken else "Korisničko ime je već zauzeto") from None
+    write_copy(f"User {user['id']}", lambda: neo4j.save_user(user))
+    return user
+
+
+def login(username_or_email: str, password: str) -> dict | None:
+    """None ako podaci nisu ispravni (namjerno se ne kaže šta od ta dva)."""
+    row = postgres.login_row(username_or_email.strip().lower())
+    if not verify_password(password, row and row["password_hash"]):
+        return None
+    # Samopopravka: ako čvor pri registraciji nije upisan, svaki MATCH (u:User) bi tiho ne radio ništa
+    write_copy(f"User {row['id']}", lambda: neo4j.save_user(row))
+    return row
 
 
 # ───────── upisi ─────────
@@ -61,6 +92,14 @@ def create_post(me: dict, song: dict, caption: str) -> Post:
                lambda: cassandra.fan_out_post(me, post_id, [me["id"], *neo4j.follower_ids(me["id"])]))
     return Post(id=post_id, author=User(**_user(me)), song=with_my_likes(me, [song])[0], caption=caption,
                 created_at=cassandra.time_of(post_id))
+
+
+def delete_post(me: dict, post_id: UUID) -> bool:
+    if not cassandra.remove_post(me["id"], post_id):
+        return False
+    write_copy(f"brisanje objave {post_id}",
+               lambda: cassandra.remove_post_copies(post_id, [me["id"], *neo4j.follower_ids(me["id"])]))
+    return True
 
 
 def follow(me: dict, other: dict) -> None:

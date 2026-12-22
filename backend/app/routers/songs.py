@@ -51,7 +51,10 @@ def genres() -> list[str]:
 
 @router.get("/genres/{name}/songs")
 def genre_songs(me: CurrentUser, name: str) -> list[Song]:
-    return services.with_my_likes(me, neo4j_repo.songs_by_genre(name))
+    songs = neo4j_repo.songs_by_genre(name)
+    if not songs and name not in neo4j_repo.genres():
+        raise HTTPException(404, "Žanr ne postoji")
+    return services.with_my_likes(me, songs)
 
 
 @router.get("/search")

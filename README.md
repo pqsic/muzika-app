@@ -15,7 +15,7 @@ Projekat iz predmeta **Napredne baze podataka**.
 Potrebno: Docker Desktop.
 
 ```powershell
-copy .env.example .env      # samo prvi put
+copy .env.example .env      # samo prvi put; upiši svoj JWT_SECRET
 docker compose up -d --build
 ```
 
@@ -42,8 +42,8 @@ npm install                 # samo prvi put
 npm run dev                 # http://localhost:5173
 ```
 
-Dok nema prijave, korisnik se bira u adresi: http://localhost:5173/?kao=haris (bez toga je `amar`).
-Izbor važi za taj tab, pa dva taba mogu biti dva korisnika.
+Prijavi se testnim nalogom (`amar` / `muzika123`) ili napravi novi.
+Prijava važi za taj tab, pa dva taba mogu biti dva korisnika.
 
 ## Provjera
 
@@ -57,8 +57,8 @@ Izbor važi za taj tab, pa dva taba mogu biti dva korisnika.
 
 ## Isprobavanje API-ja
 
-Na http://localhost:8000/docs otvori endpoint, klikni **Try it out** i u polje `X-User-Id` upiši username, npr. `amar`.
-Zaglavlje `X-User-Id` je privremeno i ne provjerava identitet; zamijeniće ga prijava (JWT).
+Na http://localhost:8000/docs klikni **Authorize** i prijavi se (npr. `amar` / `muzika123`; ostala polja ostavi prazna).
+Zatim otvori endpoint i klikni **Try it out**.
 
 ## Korisne komande
 
@@ -83,6 +83,7 @@ backend/
   app/routers/             endpointi (adrese)
   app/services.py          akcije koje pišu u više baza
   app/repositories/        upiti, po jedan fajl za svaku bazu
+  app/security.py          lozinke (bcrypt) i tokeni (JWT)
   app/deps.py              ko je prijavljen, 404 ako nešto ne postoji
   app/schemas.py           oblik podataka u JSON-u
 seed/

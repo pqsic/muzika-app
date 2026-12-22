@@ -151,6 +151,22 @@ def fan_out_post(author: dict, post_id: UUID, reader_ids: list[UUID]) -> None:
     _run_many(_FEED_INSERT, [_feed_row(r, author, post, now) for r in reader_ids])
 
 
+def remove_post(author_id: UUID, post_id: UUID) -> bool:
+    """False ako objava ne postoji ili nije njegova: autor je dio ključa, pa se tuđa ne može ni naći."""
+    if not _run("DELETE FROM posts_by_user WHERE author_id = ? AND post_id = ? IF EXISTS", author_id, post_id).was_applied:
+        return False
+    _run("UPDATE user_stats SET post_count = post_count - 1 WHERE user_id = ?", author_id)
+    return True
+
+
+def remove_post_copies(post_id: UUID, reader_ids: list[UUID]) -> None:
+    """Obrnut fan-out. Redovi u post_likes_by_user ostaju: particija je po korisniku,
+    pa se ne može naći ko je lajkovao objavu, a ti redovi se bez objave nigdje ne prikazuju."""
+    _run("DELETE FROM post_stats WHERE post_id = ?", post_id)  # od sada post_exists() vraća False
+    _run("DELETE FROM comments_by_post WHERE post_id = ?", post_id)
+    _run_many("DELETE FROM feed_by_user WHERE user_id = ? AND post_id = ?", [(r, post_id) for r in reader_ids])
+
+
 def backfill_feed(user_id: UUID, author: dict) -> None:
     """Zaprati: dopuni moj feed zadnjim objavama autora."""
     posts = _run("SELECT * FROM posts_by_user WHERE author_id = ? AND post_id > ? LIMIT 20", author["id"], _feed_start())

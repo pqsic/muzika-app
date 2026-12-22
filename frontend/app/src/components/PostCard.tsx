@@ -6,9 +6,12 @@ import type { Comment, Post } from '../types'
 import { addComment, getComments, togglePostLike } from '../api/api'
 import { Avatar } from './Avatar'
 import { Cover } from './Cover'
+import { DeletePostButton } from './DeletePostButton'
+import { useSession } from '../session/SessionContext'
 import { cx, timeAgo } from '../utils'
 
-export function PostCard({ post: initial }: { post: Post }) {
+export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: () => void }) {
+  const { me } = useSession()
   const [post, setPost] = useState(initial)
   const [comments, setComments] = useState<Comment[] | null>(null)
   const [open, setOpen] = useState(false)
@@ -52,6 +55,11 @@ export function PostCard({ post: initial }: { post: Post }) {
             {post.author.username}
           </Link>
           <span className="text-[13px] text-muted">· {timeAgo(post.createdAt)}</span>
+          {post.author.id === me.id && (
+            <span className="ml-auto">
+              <DeletePostButton postId={post.id} onDeleted={onDeleted} />
+            </span>
+          )}
         </div>
 
         <div className="font-display text-[26px] leading-tight font-bold">{post.song.title}</div>

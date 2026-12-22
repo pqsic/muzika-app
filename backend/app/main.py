@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app.db import cassandra, neo4j, postgres
-from app.routers import posts, songs, users
+from app.deps import get_current_user
+from app.routers import auth, posts, songs, users
 
 
 @asynccontextmanager
@@ -22,8 +23,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Music App API", version="0.1.0", lifespan=lifespan)
 
-for module in (posts, songs, users):
-    app.include_router(module.router)
+app.include_router(auth.router)
+for module in (posts, songs, users):  # sve ostalo traži prijavu
+    app.include_router(module.router, dependencies=[Depends(get_current_user)])
 
 
 @app.get("/")
@@ -52,7 +54,8 @@ def health():
         result["neo4j"] = f"error: {e}"
 
     try:
-        version = postgres.get_conn().execute("SHOW server_version").fetchone()[0]
+        with postgres.get_pool().connection() as conn:
+            version = conn.execute("SHOW server_version").fetchone()[0]
         result["postgres"] = f"ok (v{version})"
     except Exception as e:
         result["postgres"] = f"error: {e}"

@@ -73,6 +73,13 @@ def search(text: str) -> dict:
     }
 
 
+# ───────── korisnik (kopija iz Postgresa) ─────────
+
+def save_user(user: dict) -> None:
+    _run("MERGE (u:User {id: $id}) SET u.username = $username, u.display_name = $display_name",
+         id=user["id"], username=user["username"], display_name=user["display_name"])
+
+
 # ───────── praćenje ─────────
 
 def follow(me: UUID, other: UUID) -> None:

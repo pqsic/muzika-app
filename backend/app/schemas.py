@@ -6,12 +6,37 @@ da odgovaraju tipovima u frontend/app/src/types.ts.
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 
 class Schema(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class NewUser(Schema):
+    username: str = Field(pattern=r"^[a-z0-9_]{3,30}$")
+    email: str = Field(max_length=255, pattern=r"^[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+$")
+    password: str = Field(min_length=8)
+
+    @field_validator("username", "email", mode="before")
+    @classmethod
+    def lowercase(cls, value):
+        """Amar i amar su isti nalog."""
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("password")
+    @classmethod
+    def fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode()) > 72:
+            raise ValueError("Lozinka može imati najviše 72 bajta")
+        return value
+
+
+class Token(BaseModel):
+    """snake_case, jer tako propisuje OAuth2 (i traži Swagger)."""
+    access_token: str
+    token_type: str = "bearer"
 
 
 class User(Schema):
