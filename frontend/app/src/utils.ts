@@ -13,13 +13,16 @@ export function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('bs-BA')
 }
 
-const AVATAR_COLORS = ['#ff5a36', '#0f766e', '#d9468f', '#e08a00', '#5b5bd6', '#3a7d44', '#9a3412', '#1d4ed8']
+const PALETTE = ['#ff5a36', '#0f766e', '#d9468f', '#e08a00', '#5b5bd6', '#3a7d44', '#9a3412', '#1d4ed8']
 
 /** Boja avatara iz id-a korisnika: ista osoba uvijek ima istu boju, a ništa se ne čuva u bazi. */
 export function avatarColor(id: string): string {
   let h = 0
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0
-  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]
+  return PALETTE[Math.abs(h) % PALETTE.length]
 }
+
+/** Boja omota dok se slika ne učita, i za disk u plejeru. */
+export const songColor = avatarColor
 
 export const cx =(...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(' ')

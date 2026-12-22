@@ -1,18 +1,17 @@
 import { IconBell, IconHome, IconSearch, IconUser } from '@tabler/icons-react'
 import { Link, NavLink } from 'react-router-dom'
-import { currentUser } from '../api/api'
+import { useSession } from '../session/SessionContext'
 import { Avatar } from './Avatar'
 import { cx } from '../utils'
 
-const me = currentUser()
-
-const links = [
+const links = (me: string) => [
   { to: '/', label: 'Početna', icon: IconHome, end: true },
   { to: '/istrazi', label: 'Istraži', icon: IconSearch, end: false },
-  { to: `/u/${me.username}`, label: 'Profil', icon: IconUser, end: false },
+  { to: `/u/${me}`, label: 'Profil', icon: IconUser, end: false },
 ]
 
 export function Header() {
+  const { me } = useSession()
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-cream/90 backdrop-blur-md">
       <div className="mx-auto flex h-18 max-w-6xl items-center gap-6 px-7">
@@ -22,7 +21,7 @@ export function Header() {
         </Link>
 
         <nav className="mx-auto flex gap-1 rounded-full border border-line bg-paper p-1.5">
-          {links.map(({ to, label, icon: Icon, end }) => (
+          {links(me.username).map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

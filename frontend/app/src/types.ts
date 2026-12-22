@@ -10,11 +10,10 @@ export interface Song {
   id: string
   title: string
   artist: string
-  album?: string
-  year?: number
+  album: string | null
+  coverUrl: string | null
   genres: string[]
-  color: string // boja omota (dok nema slika)
-  previewUrl?: string // 30s isječak (Deezer)
+  likedByMe: boolean // Cassandra: song_likes_by_user
 }
 
 /** Cassandra: feed_by_user + post_stats + post_likes_by_user */
@@ -40,7 +39,7 @@ export interface Comment {
 /** Cassandra: now_listening_by_user (+ Neo4j: koga pratim) */
 export interface NowListening {
   friend: UserSummary
-  song: Song | null // null = slušao ranije (prikazuje se "prije 2h")
+  song: Song | null // null = ne sluša sada (prikazuje se "prije 2h")
   lastSeen: string
 }
 
@@ -50,10 +49,30 @@ export interface SimilarUser {
   matchPercent: number
 }
 
+/** Neo4j N5: prijatelji prijatelja */
+export interface SuggestedUser {
+  user: UserSummary
+  mutual: number
+  via: string[] // do 3 username-a
+}
+
+export interface Artist {
+  id: string
+  name: string
+  imageUrl: string | null
+}
+
+/** Neo4j N9: pretraga */
+export interface SearchResult {
+  songs: Song[]
+  artists: Artist[]
+  users: UserSummary[]
+}
+
 /** Profil: Neo4j N6/N7 + Cassandra user_stats */
 export interface Profile {
   user: UserSummary
-  bio: string
+  bio: string | null
   followers: number
   following: number
   likeCount: number

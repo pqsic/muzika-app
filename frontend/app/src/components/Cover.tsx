@@ -1,18 +1,17 @@
 import { IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react'
 import type { Song } from '../types'
 import { usePlayer } from '../player/PlayerContext'
-import { cx } from '../utils'
+import { cx, songColor } from '../utils'
+import { LikeButton } from './LikeButton'
 
 interface Props {
   song: Song
   className?: string
-  showTitle?: boolean
-  playable?: boolean
   sharedBy?: string
 }
 
-/** Omot pjesme u vinyl stilu: obojeni kvadrat sa "diskom" i dugmetom za puštanje */
-export function Cover({ song, className, showTitle = true, playable = true, sharedBy }: Props) {
+/** Omot pjesme sa dugmetom za puštanje i srcem; bez slike je obojeni kvadrat sa "diskom" */
+export function Cover({ song, className, sharedBy }: Props) {
   const player = usePlayer()
   const isCurrent = player.song?.id === song.id
   const isPlaying = isCurrent && player.playing
@@ -20,24 +19,27 @@ export function Cover({ song, className, showTitle = true, playable = true, shar
   return (
     <div
       className={cx('relative flex items-end overflow-clip rounded-2xl p-3.5 font-display text-xl leading-tight font-bold text-white', className)}
-      style={{ background: song.color }}
+      style={{ background: song.coverUrl ? `center / cover url("${song.coverUrl}") ${songColor(song.id)}` : songColor(song.id) }}
     >
-      <span className="disc" />
-      {showTitle && <span className="relative z-10 pr-12">{song.title}</span>}
-      {playable && (
-        <button
-          type="button"
-          aria-label={isPlaying ? 'Pauziraj' : 'Pusti'}
-          onClick={(e) => {
-            e.preventDefault()
-            if (isCurrent) player.toggle()
-            else player.play(song, sharedBy)
-          }}
-          className="absolute right-3 bottom-3 z-10 grid size-11 cursor-pointer place-items-center rounded-full bg-white text-ink transition hover:scale-110"
-        >
-          {isPlaying ? <IconPlayerPauseFilled size={18} /> : <IconPlayerPlayFilled size={18} />}
-        </button>
+      {!song.coverUrl && (
+        <>
+          <span className="disc" />
+          <span className="relative z-10 pr-12">{song.title}</span>
+        </>
       )}
+      <LikeButton
+        song={song}
+        size={18}
+        className="absolute top-3 right-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-white shadow-md transition hover:scale-110"
+      />
+      <button
+        type="button"
+        aria-label={isPlaying ? 'Pauziraj' : 'Pusti'}
+        onClick={() => (isCurrent ? player.toggle() : player.play(song, sharedBy))}
+        className="absolute right-3 bottom-3 z-10 grid size-11 cursor-pointer place-items-center rounded-full bg-white shadow-md text-ink transition hover:scale-110"
+      >
+        {isPlaying ? <IconPlayerPauseFilled size={18} /> : <IconPlayerPlayFilled size={18} />}
+      </button>
     </div>
   )
 }

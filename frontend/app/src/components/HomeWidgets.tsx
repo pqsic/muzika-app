@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { IconPlayerPlayFilled } from '@tabler/icons-react'
 import { Link } from 'react-router-dom'
-import type { NowListening, SimilarUser, Song } from '../types'
-import { getNowListening, getSimilarUsers, getWeeklyMix, toggleFollow } from '../api/api'
+import type { UserSummary } from '../types'
+import { getFriendsOfFriends, getNowListening, getSimilarUsers, getWeeklyMix, toggleFollow } from '../api/api'
 import { usePlayer } from '../player/PlayerContext'
+import { useSession } from '../session/SessionContext'
+import { useLoad } from '../useLoad'
 import { Avatar } from './Avatar'
-import { cx } from '../utils'
+import { cx, timeAgo } from '../utils'
 
-/** "Ko trenutno sluša" — Neo4j (koga pratim) + Cassandra (now_listening_by_user, TTL 5 min) */
-export function NowListeningStrip() {
-  const [items, setItems] = useState<NowListening[]>([])
+/** "Ko trenutno sluša" — Cassandra (now_listening_by_user, TTL 5 min) + Neo4j (kad je ko zadnji put slušao) */
+export function NowListeningStrip({ version }: { version: number }) {
+  const [tick, setTick] = useState(0)
   useEffect(() => {
-    void getNowListening().then(setItems)
+    const t = setInterval(() => setTick((n) => n + 1), 15_000) // da se vidi kad neko pusti pjesmu
+    return () => clearInterval(t)
   }, [])
+  const items = useLoad(`${version}-${tick}`, getNowListening).last ?? []
 
   return (
     <div className="mb-8 flex gap-5.5 overflow-x-auto pb-2">
@@ -23,7 +27,7 @@ export function NowListeningStrip() {
           </span>
           <small className="text-center text-xs leading-snug text-muted">
             <b className="block font-semibold text-ink">{friend.username}</b>
-            {song ? song.title : lastSeen}
+            {song ? song.title : timeAgo(lastSeen)}
           </small>
         </Link>
       ))}
@@ -33,11 +37,9 @@ export function NowListeningStrip() {
 
 /** "Tvoj sedmični mix" — Neo4j N4 (collaborative filtering) */
 export function WeeklyMix() {
-  const [mix, setMix] = useState<Song[]>([])
   const player = usePlayer()
-  useEffect(() => {
-    void getWeeklyMix().then(setMix)
-  }, [])
+  const { likesVersion } = useSession()
+  const mix = useLoad(`mix-${likesVersion}`, getWeeklyMix).last ?? [] // novi lajk = nove preporuke
 
   return (
     <div className="relative mb-5 overflow-clip rounded-3xl bg-ink p-6 text-white">
@@ -54,17 +56,17 @@ export function WeeklyMix() {
         <button
           type="button"
           disabled={!mix.length}
-          onClick={() => mix[0] && player.play(mix[0])}
+          onClick={() => mix[0] && player.play(mix[0], undefined, mix)}
           className="flex cursor-pointer items-center gap-2 rounded-full bg-white px-5 py-2.5 font-semibold text-ink"
         >
           <IconPlayerPlayFilled size={16} />
           Pusti mix
         </button>
         <ul className="mt-5 space-y-1.5 text-sm">
-          {mix.slice(0, 3).map((s) => (
-            <li key={s.id} className="flex justify-between opacity-80">
-              <span>{s.title}</span>
-              <span className="opacity-70">{s.artist}</span>
+          {mix.slice(0, 5).map((s) => (
+            <li key={s.id} className="flex justify-between gap-3 opacity-80">
+              <span className="truncate">{s.title}</span>
+              <span className="max-w-1/2 shrink-0 truncate opacity-70">{s.artist}</span>
             </li>
           ))}
         </ul>
@@ -73,34 +75,44 @@ export function WeeklyMix() {
   )
 }
 
-/** "Ljudi sličnog ukusa" — Neo4j N3 (Jaccard sličnost) */
-export function SimilarPeople() {
-  const [people, setPeople] = useState<SimilarUser[]>([])
+interface Suggestion {
+  user: UserSummary
+  detail: string
+  percent?: number
+}
+
+/** Lista ljudi sa dugmetom "Prati". Zapraćeni ostaju na listi do osvježavanja, da se može predomisliti. */
+function PeopleCard({ title, people, onFollow }: { title: string; people: Suggestion[]; onFollow: () => void }) {
   const [followed, setFollowed] = useState<Record<string, boolean>>({})
-  useEffect(() => {
-    void getSimilarUsers().then(setPeople)
-  }, [])
+  if (!people.length) return null
 
   const follow = async (username: string) => {
     const next = !followed[username]
     setFollowed((f) => ({ ...f, [username]: next }))
-    await toggleFollow(username, next)
+    try {
+      await toggleFollow(username, next)
+      onFollow() // feed je dopunjen ili očišćen
+    } catch {
+      setFollowed((f) => ({ ...f, [username]: !next }))
+    }
   }
 
   return (
-    <div className="rounded-3xl border border-line bg-paper p-5">
-      <h3 className="mb-3.5 font-display text-lg font-bold">Ljudi sličnog ukusa</h3>
-      {people.map(({ user, matchPercent }) => (
+    <div className="mb-5 rounded-3xl border border-line bg-paper p-5">
+      <h3 className="mb-3.5 font-display text-lg font-bold">{title}</h3>
+      {people.map(({ user, detail, percent }) => (
         <div key={user.id} className="flex items-center gap-3 py-2">
           <Avatar user={user} size={42} />
-          <div className="flex-1">
-            <Link to={`/u/${user.username}`} className="block font-semibold hover:underline">
+          <div className="min-w-0 flex-1">
+            <Link to={`/u/${user.username}`} className="block truncate font-semibold hover:underline">
               {user.username}
             </Link>
-            <span className="text-[13px] text-muted">{matchPercent}% podudaranje</span>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-cream">
-              <div className="h-full rounded-full bg-teal" style={{ width: `${matchPercent}%` }} />
-            </div>
+            <span className="block text-[13px] text-muted">{detail}</span>
+            {percent !== undefined && (
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-cream">
+                <div className="h-full rounded-full bg-teal" style={{ width: `${percent}%` }} />
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -116,4 +128,21 @@ export function SimilarPeople() {
       ))}
     </div>
   )
+}
+
+/** "Ljudi sličnog ukusa" — Neo4j N3 (Jaccard sličnost) */
+export function SimilarPeople({ onFollow }: { onFollow: () => void }) {
+  const { data } = useLoad('similar', getSimilarUsers)
+  const people = (data ?? []).map((p) => ({ user: p.user, detail: `${p.matchPercent}% podudaranje`, percent: p.matchPercent }))
+  return <PeopleCard title="Ljudi sličnog ukusa" people={people} onFollow={onFollow} />
+}
+
+/** "Možda poznaješ" — Neo4j N5 (prijatelji prijatelja) */
+export function FriendsOfFriends({ onFollow }: { onFollow: () => void }) {
+  const { data } = useLoad('fof', getFriendsOfFriends)
+  const people = (data ?? []).slice(0, 5).map((p) => {
+    const more = p.mutual - p.via.length
+    return { user: p.user, detail: `Prate: ${p.via.join(', ')}${more > 0 ? ` i još ${more}` : ''}` }
+  })
+  return <PeopleCard title="Možda poznaješ" people={people} onFollow={onFollow} />
 }

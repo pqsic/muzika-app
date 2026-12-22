@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { IconUserCheck, IconUserPlus } from '@tabler/icons-react'
 import { useParams } from 'react-router-dom'
-import type { Profile, ProfileTab, Song, TasteMatch } from '../types'
-import { currentUser, getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
+import type { ProfileTab } from '../types'
+import { getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
+import { useSession } from '../session/SessionContext'
+import { useLoad } from '../useLoad'
 import { Avatar } from '../components/Avatar'
 import { Cover } from '../components/Cover'
 import { avatarColor, cx, timeAgo } from '../utils'
@@ -17,33 +19,38 @@ const fmtNum = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(
 
 export function ProfilePage() {
   const { username = '' } = useParams()
-  const me = currentUser()
+  return <ProfileView key={username} username={username} /> // drugi korisnik = početno stanje
+}
+
+function ProfileView({ username }: { username: string }) {
+  const { me } = useSession()
   const isMe = username === me.username
 
-  const [profile, setProfile] = useState<Profile | null | undefined>(undefined)
-  const [match, setMatch] = useState<TasteMatch | null>(null)
   const [tab, setTab] = useState<ProfileTab>('posts')
-  const [items, setItems] = useState<{ song: Song; when: string }[]>([])
+  const [followedNow, setFollowedNow] = useState<boolean>() // promjena od otvaranja profila
+  const { data: loaded, failed } = useLoad('profile', () => getProfile(username))
+  const { data: match } = useLoad('match', async () => (isMe ? null : getTasteMatch(username)))
+  const { data: items, failed: tabFailed } = useLoad(tab, () => getProfileTab(username, tab))
 
-  useEffect(() => {
-    setProfile(undefined)
-    setTab('posts')
-    void getProfile(username).then(setProfile)
-    if (!isMe) void getTasteMatch(username).then(setMatch)
-    else setMatch(null)
-  }, [username, isMe])
+  const followed = followedNow ?? loaded?.followedByMe ?? false
+  const profile = loaded && {
+    ...loaded,
+    followedByMe: followed,
+    followers: loaded.followers + Number(followed) - Number(loaded.followedByMe),
+  }
 
-  useEffect(() => {
-    void getProfileTab(username, tab).then(setItems)
-  }, [username, tab])
-
+  if (failed) return <p className="text-coral">Profil se nije učitao. Provjeri da li backend radi.</p>
   if (profile === undefined) return <p className="text-muted">Učitavam profil…</p>
   if (profile === null) return <p className="text-muted">Korisnik „{username}” ne postoji.</p>
 
   const follow = async () => {
-    const next = !profile.followedByMe
-    setProfile({ ...profile, followedByMe: next, followers: profile.followers + (next ? 1 : -1) })
-    await toggleFollow(username, next)
+    const next = !followed
+    setFollowedNow(next)
+    try {
+      await toggleFollow(username, next)
+    } catch {
+      setFollowedNow(!next)
+    }
   }
   const maxScore = Math.max(...profile.topGenres.map((g) => g.score), 1)
 
@@ -88,6 +95,7 @@ export function ProfilePage() {
       <div className={cx('mb-6 grid gap-5', match ? 'grid-cols-2 max-md:grid-cols-1' : 'grid-cols-1')}>
         <div className="rounded-3xl border border-line bg-paper p-5">
           <h3 className="mb-3.5 font-display text-lg font-bold">Muzički ukus</h3>
+          {profile.topGenres.length === 0 && <p className="text-sm text-muted">Još nema dovoljno lajkova i slušanja.</p>}
           {profile.topGenres.map((g, i) => (
             <div key={g.name} className="my-2.5 flex items-center gap-3 text-sm">
               <span className="w-24 text-muted">{g.name}</span>
@@ -131,7 +139,9 @@ export function ProfilePage() {
         ))}
       </div>
 
-      {items.length === 0 ? (
+      {items === undefined ? (
+        <p className="text-muted">{tabFailed ? 'Nije se učitalo.' : 'Učitavam…'}</p>
+      ) : items.length === 0 ? (
         <p className="text-muted">Ovdje još nema ništa.</p>
       ) : (
         <div className="grid grid-cols-5 gap-4 max-lg:grid-cols-3 max-sm:grid-cols-2">
@@ -139,6 +149,7 @@ export function ProfilePage() {
             <div key={song.id + when}>
               <Cover song={song} className="aspect-square w-full text-base" />
               <b className="mt-2.5 block truncate font-semibold">{song.title}</b>
+              <span className="block truncate text-sm text-muted">{song.artist}</span>
               <span className="text-sm text-muted">{timeAgo(when)}</span>
             </div>
           ))}

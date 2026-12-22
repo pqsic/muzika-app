@@ -17,7 +17,11 @@ export function PostCard({ post: initial }: { post: Post }) {
   const like = async () => {
     const next = !post.likedByMe
     setPost((p) => ({ ...p, likedByMe: next, likeCount: p.likeCount + (next ? 1 : -1) })) // odmah na ekranu
-    await togglePostLike(post.id, next)
+    try {
+      await togglePostLike(post.id, next)
+    } catch {
+      setPost((p) => ({ ...p, likedByMe: !next, likeCount: p.likeCount + (next ? -1 : 1) })) // nije uspjelo: vrati
+    }
   }
 
   const toggleComments = async () => {
@@ -54,7 +58,6 @@ export function PostCard({ post: initial }: { post: Post }) {
         <div className="mt-1 mb-3 text-muted">
           {post.song.artist}
           {post.song.album && ` — ${post.song.album}`}
-          {post.song.year && ` (${post.song.year})`}
         </div>
 
         {post.caption && <div className="mb-3.5 rounded-2xl bg-cream px-3.5 py-3 leading-relaxed">„{post.caption}”</div>}
@@ -102,6 +105,7 @@ export function PostCard({ post: initial }: { post: Post }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Napiši komentar…"
+                maxLength={500}
                 className="flex-1 bg-transparent text-sm outline-none"
               />
               <button type="submit" aria-label="Pošalji" className="grid size-8 cursor-pointer place-items-center rounded-full bg-ink text-white">
