@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import cassandra, neo4j, postgres
+from app.routers import posts, songs, users
 
 
 @asynccontextmanager
@@ -20,6 +21,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Music App API", version="0.1.0", lifespan=lifespan)
+
+for module in (posts, songs, users):
+    app.include_router(module.router)
 
 
 @app.get("/")
