@@ -1,6 +1,8 @@
 # Interne bilješke (ne predaju se)
 docs/
 PLAN.md
+cassandra-model.md
+neo4j-model.md
 
 # Tajne: svaki .env.nešto osim šablona
 .env
