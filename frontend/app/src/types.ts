@@ -69,9 +69,10 @@ export interface SearchResult {
   users: UserSummary[]
 }
 
-/** Profil: Neo4j N6/N7 + Cassandra user_stats */
+/** Profil: Postgres (ime, bio) + Neo4j N6/N7 + Cassandra user_stats */
 export interface Profile {
   user: UserSummary
+  displayName: string | null
   bio: string | null
   followers: number
   following: number

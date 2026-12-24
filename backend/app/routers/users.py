@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app import services
 from app.deps import CurrentUser, TargetUser
 from app.repositories import cassandra_repo, neo4j_repo
-from app.schemas import Post, Profile, SimilarUser, SongEvent, SuggestedUser, TasteMatch, User
+from app.schemas import Post, Profile, ProfileEdit, SimilarUser, SongEvent, SuggestedUser, TasteMatch, User
 
 router = APIRouter(tags=["korisnici"])
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -27,6 +27,12 @@ def _profile(me: dict, user: dict) -> Profile:
 @router.get("/me")
 def my_profile(me: CurrentUser) -> Profile:
     return _profile(me, me)
+
+
+@router.put("/me")
+def edit_my_profile(me: CurrentUser, body: ProfileEdit) -> Profile:
+    """Ime za prikaz i bio. Username se ne mijenja (kopiran je u objave i feedove)."""
+    return _profile(me, services.update_profile(me, body.display_name, body.bio))
 
 
 @router.get("/users/{username}")

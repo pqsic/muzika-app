@@ -29,6 +29,11 @@ def login_row(username_or_email: str) -> dict | None:
     return _one(f"SELECT {_FIELDS}, password_hash FROM users WHERE {column} = %s", username_or_email)
 
 
+def update_profile(user_id: UUID, display_name: str | None, bio: str | None) -> dict | None:
+    return _one(f"UPDATE users SET display_name = %s, bio = %s WHERE id = %s RETURNING {_FIELDS}",
+                display_name, bio, user_id)
+
+
 def add_user(user_id: UUID, username: str, email: str, password_hash: str) -> dict:
     """Baca psycopg.errors.UniqueViolation ako username ili email već postoji."""
     return _one(f"INSERT INTO users (id, username, email, password_hash) VALUES (%s, %s, %s, %s) RETURNING {_FIELDS}",

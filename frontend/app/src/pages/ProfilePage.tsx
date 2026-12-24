@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { IconUserCheck, IconUserPlus } from '@tabler/icons-react'
+import { IconHeart, IconMessageCircle, IconPencil, IconUserCheck, IconUserPlus } from '@tabler/icons-react'
 import { useParams } from 'react-router-dom'
-import type { FollowList, ProfileTab, Song } from '../types'
+import type { FollowList, Post, Profile, ProfileTab, Song } from '../types'
 import { deletePost, getProfile, getProfileTab, getTasteMatch, toggleFollow } from '../api/api'
 import { useSession } from '../session/SessionContext'
 import { useLoad } from '../useLoad'
 import { Avatar } from '../components/Avatar'
 import { Cover } from '../components/Cover'
 import { DeleteButton } from '../components/DeleteButton'
+import { EditProfileDialog } from '../components/EditProfileDialog'
 import { FollowDialog } from '../components/FollowDialog'
 import { PlaylistGrid } from '../components/PlaylistGrid'
+import { PostDialog } from '../components/PostDialog'
 import { avatarColor, cx, timeAgo } from '../utils'
 
 const tabs: { key: ProfileTab; label: string }[] = [
@@ -34,22 +36,27 @@ function ProfileView({ username }: { username: string }) {
   const [deleted, setDeleted] = useState<string[]>([]) // objave obrisane od otvaranja profila
   const [openList, setOpenList] = useState<FollowList | null>(null)
   const [followedNow, setFollowedNow] = useState<boolean>() // promjena od otvaranja profila
+  const [editing, setEditing] = useState(false)
+  const [edited, setEdited] = useState<Pick<Profile, 'displayName' | 'bio'>>() // sačuvano od otvaranja profila
+  const [openPost, setOpenPost] = useState<Post | null>(null)
+  const [postsVersion, setPostsVersion] = useState(0) // raste kad se zatvori prozor objave: tab se osvježi
   // Moj lajk mijenja moj profil (broj lajkova, ukus, tab Lajkovano), pa se tada ponovo učita
   const version = isMe ? likesVersion : 0
   const { last: loaded, failed } = useLoad(`profile-${version}`, () => getProfile(username))
   const { data: match } = useLoad('match', async () => (isMe ? null : getTasteMatch(username)))
-  const { last: loadedTab, failed: tabFailed } = useLoad(`${tab}-${tab === 'likes' ? version : 0}`, async () => ({
+  const { last: loadedTab, failed: tabFailed } = useLoad(`${tab}-${tab === 'likes' ? version : tab === 'posts' ? postsVersion : 0}`, async () => ({
     tab,
     items: tab === 'playlists' ? [] : await getProfileTab(username, tab), // liste učitava PlaylistGrid
   }))
-  const visible = ({ song, postId }: { song: Song; postId?: string }) =>
-    postId ? !deleted.includes(postId) : !(isMe && tab === 'likes') || isLiked(song)
+  const visible = ({ song, post }: { song: Song; post?: Post }) =>
+    post ? !deleted.includes(post.id) : !(isMe && tab === 'likes') || isLiked(song)
   // Dok se drugi tab učitava ne prikazuj stari; odlajkovana pjesma nestaje odmah
   const items = loadedTab?.tab === tab ? loadedTab.items.filter(visible) : undefined
 
   const followed = followedNow ?? loaded?.followedByMe ?? false
   const profile = loaded && {
     ...loaded,
+    ...edited,
     followedByMe: followed,
     followers: loaded.followers + Number(followed) - Number(loaded.followedByMe),
   }
@@ -72,13 +79,30 @@ function ProfileView({ username }: { username: string }) {
   return (
     <>
       {openList && <FollowDialog username={username} list={openList} onClose={() => setOpenList(null)} />}
+      {openPost && (
+        <PostDialog
+          post={openPost}
+          onDeleted={() => {
+            setDeleted((d) => [...d, openPost.id])
+            setOpenPost(null)
+          }}
+          onClose={() => {
+            setOpenPost(null)
+            setPostsVersion((v) => v + 1) // u prozoru su se možda promijenili lajkovi i komentari
+          }}
+        />
+      )}
+      {editing && (
+        <EditProfileDialog profile={profile} onSaved={({ displayName, bio }) => setEdited({ displayName, bio })} onClose={() => setEditing(false)} />
+      )}
       <div className="mb-6 grid grid-cols-[auto_1fr_auto] items-center gap-7 rounded-[28px] border border-line bg-paper p-7 max-md:grid-cols-1">
         <span className="rounded-full p-[6px]" style={{ boxShadow: `0 0 0 2px ${avatarColor(profile.user.id)}` }}>
           <Avatar user={profile.user} size={130} link={false} />
         </span>
         <div>
-          <h1 className="font-display text-[42px] leading-none font-bold">{profile.user.username}</h1>
-          <p className="mt-1.5 mb-3.5 text-muted">{profile.bio}</p>
+          <h1 className="font-display text-[42px] leading-none font-bold">{profile.displayName ?? profile.user.username}</h1>
+          {profile.displayName && <p className="mt-1 text-sm text-muted">@{profile.user.username}</p>}
+          <p className="mt-1.5 mb-3.5 whitespace-pre-line text-muted">{profile.bio ?? (isMe && 'Dodaj nešto o sebi u „Uredi profil”.')}</p>
           <div className="flex gap-7">
             {([[profile.followers, 'pratilaca', 'followers'], [profile.following, 'prati', 'following']] as const).map(([n, label, list]) => (
               <button key={list} type="button" onClick={() => setOpenList(list)} className="group cursor-pointer text-left">
@@ -94,6 +118,16 @@ function ProfileView({ username }: { username: string }) {
             ))}
           </div>
         </div>
+        {isMe && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-paper px-6.5 py-3.5 text-base font-semibold hover:border-ink"
+          >
+            <IconPencil size={18} />
+            Uredi profil
+          </button>
+        )}
         {!isMe && (
           <button
             type="button"
@@ -164,17 +198,39 @@ function ProfileView({ username }: { username: string }) {
         <p className="text-muted">Ovdje još nema ništa.</p>
       ) : (
         <div className="grid grid-cols-5 gap-4 max-lg:grid-cols-3 max-sm:grid-cols-2">
-          {items.map(({ song, when, postId }) => (
-            <div key={postId ?? song.id + when}>
-              <Cover song={song} className="aspect-square w-full text-base" />
-              <b className="mt-2.5 block truncate font-semibold">{song.title}</b>
-              <span className="block truncate text-sm text-muted">{song.artist}</span>
-              <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted">
-                {timeAgo(when)}
-                {isMe && postId && <DeleteButton label="Obriši objavu" remove={() => deletePost(postId)} onDeleted={() => setDeleted((d) => [...d, postId])} />}
+          {items.map(({ song, when, post }) => {
+            return (
+              <div key={post?.id ?? song.id + when} className="group relative">
+                <Cover song={song} className="aspect-square w-full text-base" />
+                <b className={cx('mt-2.5 block truncate font-semibold', post && 'group-hover:underline')}>{song.title}</b>
+                <span className="block truncate text-sm text-muted">{song.artist}</span>
+                {post && (
+                  // Cijela kartica otvara objavu; dugmad na omotu i kanta su iznad (z-10) i rade svoje
+                  <button type="button" onClick={() => setOpenPost(post)} aria-label={`Otvori objavu: ${song.title}`} className="absolute inset-0 z-[5] cursor-pointer" />
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted">
+                  {timeAgo(when)}
+                  {post && (
+                    <span className="flex items-center gap-2.5">
+                      <span className="flex items-center gap-1" title="Lajkova">
+                        <IconHeart size={14} />
+                        {post.likeCount}
+                      </span>
+                      <span className="flex items-center gap-1" title="Komentara">
+                        <IconMessageCircle size={14} />
+                        {post.commentCount}
+                      </span>
+                      {isMe && (
+                        <span className="relative z-10">
+                          <DeleteButton label="Obriši objavu" remove={() => deletePost(post.id)} onDeleted={() => setDeleted((d) => [...d, post.id])} />
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </>

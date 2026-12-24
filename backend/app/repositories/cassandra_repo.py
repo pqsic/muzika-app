@@ -1,4 +1,4 @@
-"""Upiti nad Cassandrom. Oznake T1–T13 su iz cassandra-model.md.
+"""Upiti nad Cassandrom. Oznake T1–T15 su iz cassandra-model.md.
 
 Svako čitanje ide u jednu particiju (izuzetak: brojači za objave na ekranu, IN po ključu).
 """
@@ -116,26 +116,34 @@ def now_listening(user_id: UUID) -> list[tuple]:
     return [(r, _utc(r.started_at)) for r in rows]
 
 
+HISTORY_MONTHS = 12  # koliko se mjeseci najviše ide unazad
+
+
 def history(user_id: UUID, limit: int) -> list[tuple]:
-    """Q9: tekući mjesec, pa prethodni ako fali redova. (red, vrijeme)"""
-    this_month = datetime.now(timezone.utc).replace(day=1)
+    """Q9: mjesec po mjesec unazad dok se ne skupi `limit` redova (najviše HISTORY_MONTHS particija).
+    Aktivan korisnik završi u prvoj ili drugoj; ko nije slušao mjesecima i dalje vidi staru istoriju. (red, vrijeme)"""
+    month = datetime.now(timezone.utc).replace(day=1)
     rows = []
-    for month in (this_month, this_month - timedelta(days=1)):
-        if len(rows) < limit:
-            rows += _run("SELECT * FROM listening_history_by_user WHERE user_id = ? AND month = ? LIMIT ?",
-                         user_id, f"{month:%Y-%m}", limit - len(rows))
+    for _ in range(HISTORY_MONTHS):
+        rows += _run("SELECT * FROM listening_history_by_user WHERE user_id = ? AND month = ? LIMIT ?",
+                     user_id, f"{month:%Y-%m}", limit - len(rows))
+        if len(rows) >= limit:
+            break
+        month = (month - timedelta(days=1)).replace(day=1)  # prvi dan prethodnog mjeseca
     return [(r, time_of(r.play_id)) for r in rows]
 
 
 # ───────── objave i feed: T2, T6 ─────────
 
 def add_post(author: dict, song: dict, caption: str, at: datetime) -> UUID:
+    """Logged batch: objava je i u T6 i u T14, ili ni u jednoj."""
     post_id = uuid_from_time(at)
-    _run(f"INSERT INTO posts_by_user (author_id, post_id, {_POST_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-         author["id"], post_id, song["id"], song["title"], song["artist"], song["album"], song["cover_url"],
-         set(song["genres"]), caption)
-    # +0 napravi red u post_stats: po njemu post_exists() zna da objava postoji
-    _run("UPDATE post_stats SET like_count = like_count + 0, comment_count = comment_count + 0 WHERE post_id = ?", post_id)
+    batch = BatchStatement()
+    batch.add(_prepare(f"INSERT INTO posts_by_user (author_id, post_id, {_POST_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+              (author["id"], post_id, song["id"], song["title"], song["artist"], song["album"], song["cover_url"],
+               set(song["genres"]), caption))
+    batch.add(_prepare("INSERT INTO posts_by_id (post_id, author_id) VALUES (?, ?)"), (post_id, author["id"]))
+    get_session().execute(batch)
     _run("UPDATE user_stats SET post_count = post_count + 1 WHERE user_id = ?", author["id"])
     return post_id
 
@@ -153,18 +161,23 @@ def fan_out_post(author: dict, post_id: UUID, reader_ids: list[UUID]) -> None:
 
 
 def remove_post(author_id: UUID, post_id: UUID) -> bool:
-    """False ako objava ne postoji ili nije njegova: autor je dio ključa, pa se tuđa ne može ni naći."""
-    if not _run("DELETE FROM posts_by_user WHERE author_id = ? AND post_id = ? IF EXISTS", author_id, post_id).was_applied:
+    """LWT nad T14 odlučuje: briše samo autor, i samo jednom (dva klika ne smanje brojač dvaput).
+    Od tog trenutka post_exists() vraća False. False ako objava ne postoji ili nije njegova."""
+    if not _run("DELETE FROM posts_by_id WHERE post_id = ? IF author_id = ?", post_id, author_id).was_applied:
         return False
+    _run("DELETE FROM posts_by_user WHERE author_id = ? AND post_id = ?", author_id, post_id)
     _run("UPDATE user_stats SET post_count = post_count - 1 WHERE user_id = ?", author_id)
     return True
 
 
 def remove_post_copies(post_id: UUID, reader_ids: list[UUID]) -> None:
-    """Obrnut fan-out. Redovi u post_likes_by_user ostaju: particija je po korisniku,
-    pa se ne može naći ko je lajkovao objavu, a ti redovi se bez objave nigdje ne prikazuju."""
-    _run("DELETE FROM post_stats WHERE post_id = ?", post_id)  # od sada post_exists() vraća False
+    """Obrnut fan-out: kopije u feedovima, komentari, brojači i lajkovi.
+    Iz T15 se zna ko je lajkovao, pa se brišu i njihovi redovi u T4 (particija po korisniku)."""
+    likers = [r.user_id for r in _run("SELECT user_id FROM likes_by_post WHERE post_id = ?", post_id)]
+    _run_many("DELETE FROM post_likes_by_user WHERE user_id = ? AND post_id = ?", [(u, post_id) for u in likers])
+    _run("DELETE FROM likes_by_post WHERE post_id = ?", post_id)
     _run("DELETE FROM comments_by_post WHERE post_id = ?", post_id)
+    _run("DELETE FROM post_stats WHERE post_id = ?", post_id)  # counter red se više ne koristi, pa smije
     _run_many("DELETE FROM feed_by_user WHERE user_id = ? AND post_id = ?", [(r, post_id) for r in reader_ids])
 
 
@@ -196,21 +209,38 @@ def posts_by_user(author_id: UUID, limit: int) -> list:
     return list(_run("SELECT * FROM posts_by_user WHERE author_id = ? LIMIT ?", author_id, limit))
 
 
-# ───────── lajk objave i komentari: T3, T4, T5 ─────────
+# ───────── postojanje objave, lajk objave i komentari: T14, T3, T4, T15, T5 ─────────
+
+def post_author(post_id: UUID) -> UUID | None:
+    """Q14: autor objave, ili None ako objava ne postoji"""
+    row = _run("SELECT author_id FROM posts_by_id WHERE post_id = ?", post_id).one()
+    return row.author_id if row else None
+
 
 def post_exists(post_id: UUID) -> bool:
-    return _run("SELECT post_id FROM post_stats WHERE post_id = ?", post_id).one() is not None
+    """Lajk ili komentar koji stigne baš dok se objava briše ostavi red bez objave. On se nigdje ne
+    prikazuje, a objavu ne može "vratiti", jer se postojanje čita iz T14, u koji lajkovi ne pišu."""
+    return post_author(post_id) is not None
 
 
-def add_post_like(user_id: UUID, post_id: UUID, at: datetime) -> None:
+def add_post_like(user: dict, post_id: UUID, at: datetime) -> None:
+    """LWT u T4 sprečava dupli lajk; tek tada se upisuje T15 i brojač."""
     if _run("INSERT INTO post_likes_by_user (user_id, post_id, liked_at) VALUES (?, ?, ?) IF NOT EXISTS",
-            user_id, post_id, at).was_applied:
+            user["id"], post_id, at).was_applied:
+        _run("INSERT INTO likes_by_post (post_id, user_id, username, liked_at) VALUES (?, ?, ?, ?)",
+             post_id, user["id"], user["username"], at)
         _run("UPDATE post_stats SET like_count = like_count + 1 WHERE post_id = ?", post_id)
 
 
 def remove_post_like(user_id: UUID, post_id: UUID) -> None:
     if _run("DELETE FROM post_likes_by_user WHERE user_id = ? AND post_id = ? IF EXISTS", user_id, post_id).was_applied:
+        _run("DELETE FROM likes_by_post WHERE post_id = ? AND user_id = ?", post_id, user_id)
         _run("UPDATE post_stats SET like_count = like_count - 1 WHERE post_id = ?", post_id)
+
+
+def post_likers(post_id: UUID, limit: int) -> list:
+    """Q15: ko je lajkovao objavu"""
+    return list(_run("SELECT user_id, username FROM likes_by_post WHERE post_id = ? LIMIT ?", post_id, limit))
 
 
 def liked_post_ids(user_id: UUID, post_ids: list[UUID]) -> set[UUID]:
@@ -237,9 +267,29 @@ def add_comment(post_id: UUID, author: dict, text: str, at: datetime) -> UUID:
     return comment_id
 
 
-def comments(post_id: UUID) -> list:
-    """Q5"""
-    return list(_run("SELECT * FROM comments_by_post WHERE post_id = ? LIMIT 50", post_id))
+def remove_comment(post_id: UUID, comment_id: UUID, only_author: UUID | None = None) -> bool:
+    """LWT: brojač se smanji samo ako je red zaista obrisan (dva brza klika ne smanje ga dvaput).
+    Uz `only_author` se briše samo ako je to njegov komentar."""
+    if only_author is None:
+        result = _run("DELETE FROM comments_by_post WHERE post_id = ? AND comment_id = ? IF EXISTS", post_id, comment_id)
+    else:
+        result = _run("DELETE FROM comments_by_post WHERE post_id = ? AND comment_id = ? IF author_id = ?",
+                      post_id, comment_id, only_author)
+    if not result.was_applied:
+        return False
+    _run("UPDATE post_stats SET comment_count = comment_count - 1 WHERE post_id = ?", post_id)
+    return True
+
+
+def comments(post_id: UUID, limit: int, before: UUID | None = None) -> list:
+    """Q5: najnovijih `limit` (ili starijih od `before`), vraćeni od najstarijeg ka najnovijem.
+    ORDER BY DESC čita particiju od kraja, pa je i hiljaditi komentar jednako brz."""
+    if before:
+        rows = _run("SELECT * FROM comments_by_post WHERE post_id = ? AND comment_id < ? ORDER BY comment_id DESC LIMIT ?",
+                    post_id, before, limit)
+    else:
+        rows = _run("SELECT * FROM comments_by_post WHERE post_id = ? ORDER BY comment_id DESC LIMIT ?", post_id, limit)
+    return list(rows)[::-1]
 
 
 # ───────── brojači: T10, T11 ─────────

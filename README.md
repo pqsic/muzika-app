@@ -26,12 +26,16 @@ Prvo pokretanje traje nekoliko minuta (preuzimanje image-a, Cassandra se pali ~1
 ```powershell
 docker compose exec backend python -m seed.seed           # napuni prazne baze (~15 s)
 docker compose exec backend python -m seed.seed --playlists  # samo dodaj plej-liste u ranije napunjene baze
+docker compose exec backend python -m seed.live           # tridesetak ljudi "upravo sluša" (traka na početnoj, traje 5 min)
+docker compose exec backend python -m seed.live --stay    # isto, pa svakih par sekundi neko pusti pjesmu (Ctrl+C za kraj)
 docker compose exec backend python -m seed.check          # da li se baze slažu i da li su preporuke smislene
+docker compose exec backend python -m seed.migrate        # dopuni posts_by_id i likes_by_post u bazama napunjenim prije njihovog uvođenja
 docker compose exec backend python -m seed.seed --reset   # OBRIŠE SVE podatke pa napuni ponovo
 ```
 
 Svi testni nalozi (npr. `amar`, `haris`, `ena`) imaju lozinku `muzika123`.
 Objave u feedu ističu nakon 30 dana, pa prije odbrane treba pokrenuti `--reset`.
+Traka "Ko trenutno sluša" pokazuje samo zadnjih 5 minuta, pa se neposredno prije demonstracije pokreće `seed.live --stay`.
 
 ## Aplikacija
 
@@ -97,7 +101,9 @@ seed/
   fetch_catalog.py         preuzima pjesme iz Deezera (samo kad želimo novi katalog)
   catalog.json             katalog pjesama, isti za sve u timu
   seed.py                  puni sve tri baze
+  live.py                  simulira ljude koji upravo slušaju (za demonstraciju)
   check.py                 provjerava podatke i preporuke
+  migrate.py               dopunjuje nove tabele iz postojećih podataka (jednokratno)
 ```
 
 **Pravilo za tim:** svaka promjena strukture baze ide u skripte u `db/`, nikad samo ručno.

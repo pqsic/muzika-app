@@ -1,14 +1,4 @@
--- =====================================================================
---  Cassandra šema: muzička društvena mreža "vinyl"
---  Detaljno obrazloženje: docs/cassandra-model.md
---
---  Lokalno imamo 1 čvor, pa je SimpleStrategy sa RF=1 ispravan izbor.
---  U produkciji: NetworkTopologyStrategy sa RF=3 po data centru.
---
---  friend_name / author_name = USERNAME (ne mijenja se nakon registracije),
---  pa kopije u objavama i feedovima nikad ne zastarijevaju.
---  Avatar se ne čuva: frontend boju i inicijal računa iz id-a.
--- =====================================================================
+
 CREATE KEYSPACE IF NOT EXISTS music
   WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1};
 
@@ -58,8 +48,19 @@ CREATE TABLE IF NOT EXISTS feed_by_user (
 ) WITH CLUSTERING ORDER BY (post_id DESC)
   AND default_time_to_live = 2592000;          -- 30 dana
 
+-- T14 Q14: Da li objava postoji i ko joj je autor
+--     Lajk, komentar i brisanje dobiju samo id objave, a u T6 je autor ključ particije.
+--     Brisanje objave = LWT ovdje (IF author_id = ?): samo autor, i samo jednom.
+--     Postojanje se ne čita iz T3: obrisan counter se ne smije ponovo koristiti,
+--     a zakašnjelo +1 bi "vratilo" obrisanu objavu.
+CREATE TABLE IF NOT EXISTS posts_by_id (
+    post_id    timeuuid PRIMARY KEY,
+    author_id  uuid
+);
+
 -- T3  Q3: Broj lajkova i komentara jedne objave
---     Counter tabela: osim ključa smije imati SAMO counter kolone
+--     Counter tabela: osim ključa smije imati SAMO counter kolone.
+--     Objava bez lajkova i komentara ovdje nema red (backend tada prikaže 0)
 CREATE TABLE IF NOT EXISTS post_stats (
     post_id        timeuuid PRIMARY KEY,
     like_count     counter,
@@ -76,7 +77,19 @@ CREATE TABLE IF NOT EXISTS post_likes_by_user (
     PRIMARY KEY ((user_id), post_id)
 );
 
+-- T15 Q15: Ko je lajkovao objavu (lista "Sviđa se")
+--     Obrnuto od T4: pri brisanju objave odavde se zna čije lajkove iz T4 treba obrisati
+CREATE TABLE IF NOT EXISTS likes_by_post (
+    post_id    timeuuid,
+    user_id    uuid,
+    username   text,
+    liked_at   timestamp,
+    PRIMARY KEY ((post_id), user_id)
+);
+
 -- T5  Q5: Komentari na objavu, najstariji prvi (kao razgovor)
+--     Čita se ORDER BY comment_id DESC (najnovija strana), a backend je okrene;
+--     starije strane: comment_id < zadnji viđeni
 CREATE TABLE IF NOT EXISTS comments_by_post (
     post_id        timeuuid,
     comment_id     timeuuid,

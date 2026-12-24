@@ -111,11 +111,20 @@ export const deletePost = (postId: string) => http<void>('DELETE', `/posts/${pos
 /** Cassandra: post_likes_by_user + post_stats */
 export const togglePostLike = (postId: string, like: boolean) => toggle(`/posts/${postId}/like`, like)
 
-/** Cassandra: comments_by_post */
-export const getComments = (postId: string) => get<Comment[]>(`/posts/${postId}/comments`)
+/** Cassandra: likes_by_post · ko je lajkovao objavu */
+export const getPostLikes = (postId: string) => get<UserSummary[]>(`/posts/${postId}/likes`)
+
+export const COMMENTS_PAGE = 20
+
+/** Cassandra: comments_by_post · najnovija strana, ili starija od `before`; od najstarijeg ka najnovijem */
+export const getComments = (postId: string, before?: string) =>
+  get<Comment[]>(`/posts/${postId}/comments?limit=${COMMENTS_PAGE}${before ? `&before=${before}` : ''}`)
 
 /** Cassandra: comments_by_post + post_stats */
 export const addComment = (postId: string, text: string) => post<Comment>(`/posts/${postId}/comments`, { text })
+
+/** Svoj komentar ili bilo koji na svojoj objavi · Cassandra: comments_by_post + post_stats */
+export const deleteComment = (postId: string, commentId: string) => http<void>('DELETE', `/posts/${postId}/comments/${commentId}`)
 
 // ───────── Pjesme ─────────
 
@@ -142,6 +151,9 @@ export const getGenreSongs = (genre: string) => get<Song[]>(`/genres/${enc(genre
 /** Postgres (bio) + Neo4j N6/N7 + Cassandra: user_stats. null = ne postoji */
 export const getProfile = (name: string) => orNull(get<Profile>(`/users/${enc(name)}`))
 
+/** Postgres (ime, bio) · Neo4j: kopija imena za pretragu. Prazno polje briše vrijednost */
+export const updateProfile = (displayName: string, bio: string) => http<Profile>('PUT', '/me', { displayName, bio })
+
 /** Neo4j: FOLLOWS · Cassandra: dopuni ili očisti feed */
 export const toggleFollow = (name: string, follow: boolean) => toggle(`/users/${enc(name)}/follow`, follow)
 
@@ -152,10 +164,10 @@ export const getFollowList = (name: string, list: FollowList) => get<UserSummary
 export const getTasteMatch = (name: string) => get<TasteMatch>(`/users/${enc(name)}/taste-match`)
 
 /** Cassandra: posts_by_user / liked_songs_by_user / listening_history_by_user */
-export async function getProfileTab(name: string, tab: Exclude<ProfileTab, 'playlists'>): Promise<{ song: Song; when: string; postId?: string }[]> {
+export async function getProfileTab(name: string, tab: Exclude<ProfileTab, 'playlists'>): Promise<{ song: Song; when: string; post?: Post }[]> {
   if (tab === 'posts') {
     const posts = await get<Post[]>(`/users/${enc(name)}/posts`)
-    return posts.map((p) => ({ song: p.song, when: p.createdAt, postId: p.id }))
+    return posts.map((p) => ({ song: p.song, when: p.createdAt, post: p })) // cijela objava: za prozor sa detaljima
   }
   return get(`/users/${enc(name)}/${tab}`)
 }

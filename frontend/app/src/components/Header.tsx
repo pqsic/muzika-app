@@ -1,4 +1,4 @@
-import { IconBell, IconHome, IconLogout, IconSearch, IconUser } from '@tabler/icons-react'
+import { IconHome, IconLogout, IconSearch, IconUser } from '@tabler/icons-react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { signOut } from '../api/api'
 import { useSession } from '../session/SessionContext'
@@ -48,7 +48,6 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-4 text-muted">
-          <IconBell size={22} />
           <Avatar user={me} size={38} />
           <button type="button" onClick={leave} aria-label="Odjavi se" title="Odjavi se" className="cursor-pointer hover:text-ink">
             <IconLogout size={22} />

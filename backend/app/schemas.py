@@ -140,6 +140,23 @@ class Profile(Schema):
     top_genres: list[GenreScore]
 
 
+class ProfileEdit(Schema):
+    """Prazno polje briše vrijednost. Dužine su iste kao kolone u Postgresu."""
+    display_name: str | None = Field(None, max_length=100)
+    bio: str | None = Field(None, max_length=300)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def one_line(cls, value):
+        return " ".join(value.replace("\x00", "").split()) or None if isinstance(value, str) else value
+
+    @field_validator("bio", mode="before")
+    @classmethod
+    def trim(cls, value):
+        """Nul-znak se izbacuje: Postgres ga ne prima u tekstu."""
+        return value.replace("\x00", "").strip() or None if isinstance(value, str) else value
+
+
 class TasteMatch(Schema):
     match_percent: int
     common_songs: int

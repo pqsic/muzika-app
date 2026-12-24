@@ -24,6 +24,7 @@ from cassandra.concurrent import execute_concurrent_with_args
 from cassandra.util import uuid_from_time
 
 from app.db import cassandra, neo4j, postgres
+from seed import live
 
 PASSWORD = "muzika123"
 FEED_DAYS = 30
@@ -51,8 +52,8 @@ CAPTIONS = [
 COMMENTS = ["Klasik!", "Ovo je predobro", "Hvala na preporuci", "Slušam upravo", "Najbolja njihova pjesma",
             "Nisam znao za ovu", "Uvijek paše", "Ide u plej-listu"]
 
-TABLES = ["now_listening_by_user", "feed_by_user", "post_stats", "post_likes_by_user", "comments_by_post",
-          "posts_by_user", "liked_songs_by_user", "song_likes_by_user", "listening_history_by_user",
+TABLES = ["now_listening_by_user", "feed_by_user", "post_stats", "post_likes_by_user", "likes_by_post", "comments_by_post",
+          "posts_by_user", "posts_by_id", "liked_songs_by_user", "song_likes_by_user", "listening_history_by_user",
           "user_stats", "song_stats", "playlists_by_user", "songs_by_playlist"]
 PLAYLIST_NAMES = ["{} miks", "{} za vožnju", "Najbolje: {}", "{} vikend", "{} za učenje"]
 
@@ -215,6 +216,7 @@ def seed_cassandra(d: dict) -> None:
     post_cols = lambda p: (*song_cols(p["song"]), p["song"]["album"], p["song"]["cover_url"], set(p["song"]["genres"]), p["caption"])
     insert("posts_by_user", "author_id, post_id, song_id, song_title, artist_name, album_name, cover_url, genres, caption",
            [(p["author"]["id"], p["id"], *post_cols(p)) for p in d["posts"]])
+    insert("posts_by_id", "post_id, author_id", [(p["id"], p["author"]["id"]) for p in d["posts"]])
     # Fan-out: pratioci + autor; TTL je ostatak od 30 dana
     feed = []
     for p in d["posts"]:
@@ -226,6 +228,8 @@ def seed_cassandra(d: dict) -> None:
     write(f"INSERT INTO feed_by_user ({feed_cols}) VALUES ({', '.join('?' * 11)}) USING TTL ?", feed)
 
     insert("post_likes_by_user", "user_id, post_id, liked_at", [(u["id"], p["id"], at) for u, p, at in d["post_likes"]])
+    insert("likes_by_post", "post_id, user_id, username, liked_at",
+           [(p["id"], u["id"], u["username"], at) for u, p, at in d["post_likes"]])
     insert("comments_by_post", "post_id, comment_id, author_id, author_name, text",
            [(p["id"], uuid_from_time(at), u["id"], u["username"], text) for u, p, at, text in d["comments"]])
 
@@ -239,9 +243,6 @@ def seed_cassandra(d: dict) -> None:
         ("song_stats", "like_count", "song_id", Counter(s["id"] for _, s, _ in d["likes"])),
         ("song_stats", "play_count", "song_id", Counter(s["id"] for _, s, _ in d["plays"])),
     ]
-    # Svaka objava ima red u post_stats, i kad je na nuli: po njemu backend zna da postoji
-    write("UPDATE post_stats SET like_count = like_count + 0, comment_count = comment_count + 0 WHERE post_id = ?",
-          [(p["id"],) for p in d["posts"]])
     for table, column, key, counts in counters:
         write(f"UPDATE {table} SET {column} = {column} + ? WHERE {key} = ?", [(n, k) for k, n in counts.items()])
 
@@ -322,6 +323,8 @@ def main() -> None:
             f"{len(data[k])} {label}" for k, label in [
                 ("users", "korisnika"), ("follows", "praćenja"), ("likes", "lajkova"), ("plays", "slušanja"),
                 ("posts", "objava"), ("post_likes", "lajkova objava"), ("comments", "komentara"), ("playlists", "plej-listi")]))
+        # "Ko trenutno sluša" ima TTL 5 min: ovo se vidi samo neposredno poslije punjenja (kasnije: seed.live)
+        print(f"[OK] {live.simulate()} ljudi upravo sluša (vidi se 5 minuta; ponovo: python -m seed.live)")
         print(f'Prijava: npr. "amar", lozinka "{PASSWORD}"')
     finally:
         cassandra.close()

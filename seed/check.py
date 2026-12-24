@@ -73,6 +73,15 @@ def main() -> None:
         stats = {str(r.user_id): r for r in cs.execute("SELECT * FROM user_stats")}
         check("user_stats = Neo4j", all((stats[u].like_count or 0, stats[u].play_count or 0) == (graph[u]["likes"], graph[u]["plays"]) for u in users))
 
+        posts = {(r.author_id, r.post_id) for r in cs.execute("SELECT author_id, post_id FROM posts_by_user")}
+        check("posts_by_id = posts_by_user", posts == {(r.author_id, r.post_id) for r in cs.execute(
+            "SELECT author_id, post_id FROM posts_by_id")}, f"({len(posts)})")
+        post_likes = {(r.user_id, r.post_id) for r in cs.execute("SELECT user_id, post_id FROM post_likes_by_user")}
+        check("likes_by_post = post_likes_by_user", post_likes == {(r.user_id, r.post_id) for r in cs.execute(
+            "SELECT user_id, post_id FROM likes_by_post")}, f"({len(post_likes)})")
+        post_ids = {i for _, i in posts}
+        check("lajkovi samo na objavama koje postoje", all(p in post_ids for _, p in post_likes))
+
         lists = {r["id"]: set(r["s"]) for r in g.run(
             "MATCH (p:Playlist) OPTIONAL MATCH (p)-[:CONTAINS]->(s) RETURN p.id AS id, collect(s.id) AS s")}
         stored: dict[str, set] = {str(r.playlist_id): set() for r in cs.execute("SELECT playlist_id FROM playlists_by_user")}

@@ -64,6 +64,13 @@ def login(username_or_email: str, password: str) -> dict | None:
     return row
 
 
+def update_profile(me: dict, display_name: str | None, bio: str | None) -> dict:
+    """Bio postoji samo u Postgresu; display_name se kopira u Neo4j, jer se po njemu pretražuje."""
+    user = postgres.update_profile(me["id"], display_name, bio)
+    write_copy(f"User {user['id']}", lambda: neo4j.save_user(user))
+    return user
+
+
 # ───────── upisi ─────────
 
 def like_song(me: dict, song: dict) -> None:
@@ -100,6 +107,13 @@ def delete_post(me: dict, post_id: UUID) -> bool:
     write_copy(f"brisanje objave {post_id}",
                lambda: cassandra.remove_post_copies(post_id, [me["id"], *neo4j.follower_ids(me["id"])]))
     return True
+
+
+def delete_comment(me: dict, post_id: UUID, comment_id: UUID) -> bool:
+    """Svoj komentar, ili bilo koji na svojoj objavi. False ako ne postoji ili nemam pravo."""
+    if cassandra.post_author(post_id) == me["id"]:
+        return cassandra.remove_comment(post_id, comment_id)
+    return cassandra.remove_comment(post_id, comment_id, only_author=me["id"])
 
 
 def follow(me: dict, other: dict) -> None:

@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX } from '@tabler/icons-react'
+import { cx } from '../utils'
 
 /** Prozor preko stranice; zatvara se na X, Esc ili klikom pored. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const close = () => dialog.current?.close()
 
@@ -19,7 +20,10 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       aria-label={title}
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && close()}
-      className="m-auto w-[min(400px,calc(100%-40px))] rounded-3xl border border-line bg-paper text-ink backdrop:bg-ink/40"
+      className={cx(
+        'm-auto rounded-3xl border border-line bg-paper text-ink backdrop:bg-ink/40',
+        wide ? 'w-[min(720px,calc(100%-40px))]' : 'w-[min(400px,calc(100%-40px))]',
+      )}
     >
       <div className="p-5">
         <div className="mb-3 flex items-center justify-between gap-3">

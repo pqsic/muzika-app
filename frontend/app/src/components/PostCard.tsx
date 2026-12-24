@@ -1,22 +1,74 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { IconHeart, IconMessageCircle, IconPlus, IconSend } from '@tabler/icons-react'
 import { Link } from 'react-router-dom'
 import type { Comment, Post } from '../types'
-import { addComment, deletePost, getComments, togglePostLike } from '../api/api'
+import { addComment, COMMENTS_PAGE, deleteComment, deletePost, getComments, getPostLikes, togglePostLike } from '../api/api'
 import { Avatar } from './Avatar'
 import { Cover } from './Cover'
 import { AddToPlaylist } from './AddToPlaylist'
 import { DeleteButton } from './DeleteButton'
+import { UserListDialog } from './UserListDialog'
 import { useSession } from '../session/SessionContext'
 import { cx, timeAgo } from '../utils'
 
-export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: () => void }) {
+interface Props {
+  post: Post
+  onDeleted: () => void
+  inDialog?: boolean // bez okvira, a komentari su odmah otvoreni
+}
+
+export function PostCard({ post: initial, onDeleted, inDialog = false }: Props) {
   const { me } = useSession()
   const [post, setPost] = useState(initial)
   const [comments, setComments] = useState<Comment[] | null>(null)
-  const [open, setOpen] = useState(false)
+  const [commentsFailed, setCommentsFailed] = useState(false)
+  const [hasOlder, setHasOlder] = useState(false) // puna strana = možda ima još starijih
+  const [older, setOlder] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const [open, setOpen] = useState(inDialog)
+  const [showLikes, setShowLikes] = useState(false)
   const [text, setText] = useState('')
+
+  const firstPage = (cs: Comment[]) => {
+    setComments(cs)
+    setHasOlder(cs.length === COMMENTS_PAGE)
+  }
+
+  const loadComments = () => {
+    setCommentsFailed(false)
+    getComments(post.id).then(firstPage, () => setCommentsFailed(true))
+  }
+
+  // U prozoru su komentari otvoreni od početka; odgovor koji stigne poslije zatvaranja se ignoriše
+  useEffect(() => {
+    if (!inDialog) return
+    let current = true
+    getComments(initial.id).then(
+      (cs) => {
+        if (!current) return
+        setComments(cs)
+        setHasOlder(cs.length === COMMENTS_PAGE)
+      },
+      () => current && setCommentsFailed(true),
+    )
+    return () => {
+      current = false
+    }
+  }, [inDialog, initial.id])
+
+  const loadOlder = async () => {
+    const oldest = comments?.[0]?.id
+    if (!oldest) return loadComments() // sve sa ekrana je obrisano: kreni od najnovijih
+    setOlder('loading')
+    try {
+      const page = await getComments(post.id, oldest)
+      setComments((cs) => [...page, ...(cs ?? [])])
+      setHasOlder(page.length === COMMENTS_PAGE)
+      setOlder('idle')
+    } catch {
+      setOlder('failed')
+    }
+  }
 
   const like = async () => {
     const next = !post.likedByMe
@@ -28,10 +80,10 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
     }
   }
 
-  const toggleComments = async () => {
+  const toggleComments = () => {
     const next = !open
     setOpen(next)
-    if (next && comments === null) setComments(await getComments(post.id))
+    if (next && comments === null) loadComments()
   }
 
   const submit = async (e: FormEvent) => {
@@ -43,10 +95,17 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
     setText('')
   }
 
+  const removed = (id: string) => {
+    setComments((cs) => cs?.filter((c) => c.id !== id) ?? null)
+    setPost((p) => ({ ...p, commentCount: p.commentCount - 1 }))
+  }
+  const isMyPost = post.author.id === me.id
+
   const pill = 'flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition'
 
   return (
-    <article className="mb-5 grid grid-cols-[180px_1fr] gap-5.5 rounded-3xl border border-line bg-paper p-5 max-sm:grid-cols-1">
+    <article className={cx('grid grid-cols-[180px_1fr] gap-5.5 max-sm:grid-cols-1', !inDialog && 'mb-5 rounded-3xl border border-line bg-paper p-5')}>
+      {showLikes && <UserListDialog title="Lajkovali" load={() => getPostLikes(post.id)} onClose={() => setShowLikes(false)} />}
       <Cover song={post.song} className="size-45 max-sm:w-full max-sm:aspect-square max-sm:h-auto" sharedBy={post.author.username} />
 
       <div className="min-w-0">
@@ -56,7 +115,7 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
             {post.author.username}
           </Link>
           <span className="text-[13px] text-muted">· {timeAgo(post.createdAt)}</span>
-          {post.author.id === me.id && (
+          {isMyPost && (
             <span className="ml-auto">
               <DeleteButton label="Obriši objavu" remove={() => deletePost(post.id)} onDeleted={onDeleted} />
             </span>
@@ -84,6 +143,11 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
             <IconPlus size={18} />
             Plej-lista
           </AddToPlaylist>
+          {post.likeCount > 0 && (
+            <button type="button" onClick={() => setShowLikes(true)} className="cursor-pointer text-sm text-muted hover:text-ink hover:underline">
+              Ko je lajkovao
+            </button>
+          )}
           <div className="ml-auto flex gap-1.5">
             {post.song.genres.map((g) => (
               <span key={g} className="rounded-full bg-cream px-2.5 py-1 text-xs font-medium text-muted">
@@ -95,17 +159,45 @@ export function PostCard({ post: initial, onDeleted }: { post: Post; onDeleted: 
 
         {open && (
           <div className="mt-4 border-t border-line pt-4">
-            {comments === null && <p className="text-sm text-muted">Učitavam…</p>}
-            {comments?.length === 0 && <p className="mb-3 text-sm text-muted">Još nema komentara. Budi prvi.</p>}
+            {comments === null && (
+              <p className="mb-3 text-sm text-muted">
+                {commentsFailed ? (
+                  <>
+                    Komentari se nisu učitali.{' '}
+                    <button type="button" onClick={loadComments} className="cursor-pointer font-semibold text-ink underline">
+                      Pokušaj ponovo
+                    </button>
+                  </>
+                ) : (
+                  'Učitavam…'
+                )}
+              </p>
+            )}
+            {hasOlder && (
+              <button
+                type="button"
+                onClick={loadOlder}
+                disabled={older === 'loading'}
+                className="mb-3 cursor-pointer text-sm font-semibold text-muted hover:text-ink hover:underline disabled:cursor-default disabled:opacity-50"
+              >
+                {older === 'loading' ? 'Učitavam…' : older === 'failed' ? 'Nije uspjelo. Pokušaj ponovo' : 'Prikaži starije komentare'}
+              </button>
+            )}
+            {comments?.length === 0 && !hasOlder && <p className="mb-3 text-sm text-muted">Još nema komentara. Budi prvi.</p>}
             <ul className="mb-3 space-y-2.5">
               {comments?.map((c) => (
                 <li key={c.id} className="flex gap-2.5 text-sm">
                   <Avatar user={c.author} size={26} />
-                  <div>
+                  <div className="min-w-0 break-words">
                     <b className="mr-1.5 font-semibold">{c.author.username}</b>
                     {c.text}
                     <span className="ml-2 text-xs text-muted">{timeAgo(c.createdAt)}</span>
                   </div>
+                  {(isMyPost || c.author.id === me.id) && (
+                    <span className="ml-auto shrink-0">
+                      <DeleteButton label="Obriši komentar" remove={() => deleteComment(post.id, c.id)} onDeleted={() => removed(c.id)} />
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
