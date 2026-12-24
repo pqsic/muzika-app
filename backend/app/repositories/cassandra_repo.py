@@ -1,4 +1,4 @@
-"""Upiti nad Cassandrom. Oznake T1–T15 su iz cassandra-model.md.
+"""Upiti nad Cassandrom. Oznake T1–T15 su tabele iz db/cassandra/schema.cql.
 
 Svako čitanje ide u jednu particiju (izuzetak: brojači za objave na ekranu, IN po ključu).
 """

@@ -1,6 +1,5 @@
 // =====================================================================
 //  Neo4j šema: muzička društvena mreža "vinyl"
-//  Detaljno obrazloženje i upiti: docs/neo4j-model.md
 //
 //  Backend izvršava ovaj fajl pri pokretanju (naredbe razdvojene tačka-zarezom).
 //  IF NOT EXISTS = bezbjedno ponavljanje.

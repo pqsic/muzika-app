@@ -1,5 +1,5 @@
 // Tipovi podataka koje frontend dobija od backenda.
-// Nazivi prate Cassandra tabele i Neo4j upite (docs/cassandra-model.md, docs/neo4j-model.md).
+// Nazivi prate Cassandra tabele i Neo4j upite.
 
 export interface UserSummary {
   id: string

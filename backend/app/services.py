@@ -1,6 +1,6 @@
 """Akcije koje spajaju više baza.
 
-Pravilo za upis u dvije baze (neo4j-model.md, "Dual write"): prvo izvor istine,
+Pravilo za upis u dvije baze: prvo izvor istine,
 pa kopija. Ako kopija ne uspije ni iz trećeg pokušaja, greška ide u log, a korisnik
 dobija uspjeh, jer je izvor istine upisan.
 """
@@ -117,7 +117,14 @@ def delete_comment(me: dict, post_id: UUID, comment_id: UUID) -> bool:
 
 
 def follow(me: dict, other: dict) -> None:
-    neo4j.follow(me["id"], other["id"])
+    # Ovdje je Neo4j izvor istine, pa veza ne smije tiho izostati. Ako čvor User fali
+    # (upis pri registraciji nije uspio), napravi se iz Postgresa i praćenje se ponovi.
+    if not neo4j.follow(me["id"], other["id"]):
+        log.warning("Fali čvor User za praćenje %s → %s, pravim ga iz Postgresa", me["id"], other["id"])
+        neo4j.save_user(me)
+        neo4j.save_user(other)
+        if not neo4j.follow(me["id"], other["id"]):
+            raise RuntimeError(f"Veza FOLLOWS {me['id']} → {other['id']} nije upisana")
     write_copy(f"dopuna feeda {me['id']} ← {other['id']}", lambda: cassandra.backfill_feed(me["id"], other))
 
 

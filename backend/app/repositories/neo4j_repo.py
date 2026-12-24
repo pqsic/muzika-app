@@ -1,4 +1,4 @@
-"""Upiti nad Neo4j. Oznake N1–N13 su iz neo4j-model.md, gdje je i obrazloženje."""
+"""Upiti nad Neo4j. N1–N13 su oznake upita (svaka funkcija ima kratak opis)."""
 import re
 from datetime import datetime
 from uuid import UUID
@@ -82,10 +82,12 @@ def save_user(user: dict) -> None:
 
 # ───────── praćenje ─────────
 
-def follow(me: UUID, other: UUID) -> None:
-    _run("""
+def follow(me: UUID, other: UUID) -> bool:
+    """False ako nekog od dva čvora User nema: MATCH tada ne nađe ništa, pa MERGE tiho ne upiše vezu."""
+    return bool(_run("""
         MATCH (a:User {id: $me}), (b:User {id: $other})
-        MERGE (a)-[r:FOLLOWS]->(b) ON CREATE SET r.since = datetime()""", me=me, other=other)
+        MERGE (a)-[r:FOLLOWS]->(b) ON CREATE SET r.since = datetime()
+        RETURN true AS ok""", me=me, other=other))
 
 
 def unfollow(me: UUID, other: UUID) -> None:
