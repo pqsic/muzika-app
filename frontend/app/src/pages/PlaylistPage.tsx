@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlus, IconX } from '@tabler/icons-react'
+import { IconPlayerPlayFilled, IconPlus, IconX } from '@tabler/icons-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { Song } from '../types'
 import { ApiError, deletePlaylist, getPlaylist, getPlaylistSuggestions, togglePlaylistSong } from '../api/api'
 import { DeleteButton } from '../components/DeleteButton'
-import { LikeButton } from '../components/LikeButton'
 import { PlaylistCover } from '../components/PlaylistGrid'
+import { SongRow } from '../components/SongRow'
 import { usePlayer } from '../player/PlayerContext'
 import { useSession } from '../session/SessionContext'
 import { useLoad } from '../useLoad'
-import { songColor, songCount } from '../utils'
+import { songCount } from '../utils'
 
 export function PlaylistPage() {
   const { id = '' } = useParams()
@@ -42,31 +42,15 @@ function PlaylistView({ id }: { id: string }) {
   }
 
   const row = (song: Song, queue: Song[], action?: { label: string; add: boolean }) => {
-    const isCurrent = player.song?.id === song.id
-    const isPlaying = isCurrent && player.playing
     const ActionIcon = action?.add ? IconPlus : IconX
     return (
-      <li key={song.id} className="flex items-center gap-3.5 rounded-2xl p-2 hover:bg-paper">
-        <button
-          type="button"
-          aria-label={`${isPlaying ? 'Pauziraj' : 'Pusti'}: ${song.title}`}
-          onClick={() => (isCurrent ? player.toggle() : player.play(song, undefined, queue))}
-          className="relative grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl bg-cover text-white"
-          style={{ backgroundColor: songColor(song.id), backgroundImage: song.coverUrl ? `linear-gradient(#0005, #0005), url("${song.coverUrl}")` : undefined }}
-        >
-          {isPlaying ? <IconPlayerPauseFilled size={18} /> : <IconPlayerPlayFilled size={18} />}
-        </button>
-        <div className="min-w-0 flex-1">
-          <b className="block truncate font-semibold">{song.title}</b>
-          <span className="block truncate text-sm text-muted">{song.artist}</span>
-        </div>
-        <LikeButton song={song} className="cursor-pointer" />
+      <SongRow key={song.id} song={song} queue={queue} className="hover:bg-paper">
         {action && (
           <button type="button" onClick={() => change(song, action.add)} aria-label={`${action.label}: ${song.title}`} title={action.label} className="cursor-pointer text-muted hover:text-ink">
             <ActionIcon size={20} />
           </button>
         )}
-      </li>
+      </SongRow>
     )
   }
 

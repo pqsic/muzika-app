@@ -175,6 +175,12 @@ class SuggestedUser(Schema):
     via: list[str]  # do 3 username-a: "prate ga haris i ena"
 
 
+class FollowingSong(Schema):
+    song: Song
+    people: int  # koliko ljudi koje pratim voli pjesmu
+    via: list[str]  # do 2 username-a: "haris, ena i još 2"
+
+
 class Artist(Schema):
     id: str
     name: str

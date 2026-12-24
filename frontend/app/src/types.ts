@@ -56,6 +56,13 @@ export interface SuggestedUser {
   via: string[] // do 3 username-a
 }
 
+/** Neo4j N13: pjesma koju vole ljudi koje pratim */
+export interface FollowingSong {
+  song: Song
+  people: number
+  via: string[] // do 2 username-a
+}
+
 export interface Artist {
   id: string
   name: string

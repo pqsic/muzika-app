@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Post } from '../types'
 import { FEED_PAGE, getFeed } from '../api/api'
 import { Composer } from '../components/Composer'
-import { FriendsOfFriends, NowListeningStrip, SimilarPeople, WeeklyMix } from '../components/HomeWidgets'
+import { FollowingSongs, FriendsOfFriends, NowListeningStrip, SimilarPeople, WeeklyMix } from '../components/HomeWidgets'
 import { PostCard } from '../components/PostCard'
 
 export function HomePage() {
@@ -67,6 +67,7 @@ export function HomePage() {
 
         <aside>
           <WeeklyMix />
+          <FollowingSongs version={version} />
           <SimilarPeople onFollow={refresh} />
           <FriendsOfFriends onFollow={refresh} />
         </aside>

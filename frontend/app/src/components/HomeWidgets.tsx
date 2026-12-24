@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { IconPlayerPlayFilled } from '@tabler/icons-react'
 import { Link } from 'react-router-dom'
 import type { UserSummary } from '../types'
-import { getFriendsOfFriends, getNowListening, getSimilarUsers, getWeeklyMix, toggleFollow } from '../api/api'
+import { getFriendsOfFriends, getNowListening, getSimilarUsers, getSongsFromFollowing, getWeeklyMix, toggleFollow } from '../api/api'
 import { usePlayer } from '../player/PlayerContext'
 import { useSession } from '../session/SessionContext'
 import { useLoad } from '../useLoad'
 import { Avatar } from './Avatar'
-import { cx, timeAgo } from '../utils'
+import { SongRow } from './SongRow'
+import { cx, namesAndMore, timeAgo } from '../utils'
 
 /** "Ko trenutno sluša" — Cassandra (now_listening_by_user, TTL 5 min) + Neo4j (kad je ko zadnji put slušao) */
 export function NowListeningStrip({ version }: { version: number }) {
@@ -71,6 +72,25 @@ export function WeeklyMix() {
           ))}
         </ul>
       </div>
+    </div>
+  )
+}
+
+/** "Vole ljudi koje pratiš" — Neo4j N13. `version` raste kad nekoga zapratim ili otpratim. */
+export function FollowingSongs({ version }: { version: number }) {
+  const { likesVersion } = useSession()
+  const items = useLoad(`${version}-${likesVersion}`, getSongsFromFollowing).last ?? []
+  if (!items.length) return null
+  const queue = items.map((i) => i.song)
+
+  return (
+    <div className="mb-5 rounded-3xl border border-line bg-paper p-5">
+      <h3 className="mb-2 font-display text-lg font-bold">Vole ljudi koje pratiš</h3>
+      <ul className="-mx-2">
+        {items.map(({ song, people, via }) => (
+          <SongRow key={song.id} song={song} queue={queue} detail={namesAndMore(via, people)} className="hover:bg-cream" />
+        ))}
+      </ul>
     </div>
   )
 }
@@ -140,9 +160,6 @@ export function SimilarPeople({ onFollow }: { onFollow: () => void }) {
 /** "Možda poznaješ" — Neo4j N5 (prijatelji prijatelja) */
 export function FriendsOfFriends({ onFollow }: { onFollow: () => void }) {
   const { data } = useLoad('fof', getFriendsOfFriends)
-  const people = (data ?? []).slice(0, 5).map((p) => {
-    const more = p.mutual - p.via.length
-    return { user: p.user, detail: `Prate: ${p.via.join(', ')}${more > 0 ? ` i još ${more}` : ''}` }
-  })
+  const people = (data ?? []).slice(0, 5).map((p) => ({ user: p.user, detail: `Prate: ${namesAndMore(p.via, p.mutual)}` }))
   return <PeopleCard title="Možda poznaješ" people={people} onFollow={onFollow} />
 }

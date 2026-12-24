@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from app import services
 from app.deps import CurrentUser, TargetSong
 from app.repositories import cassandra_repo, neo4j_repo
-from app.schemas import Preview, SearchResult, Song, SongDetails
+from app.schemas import FollowingSong, Preview, SearchResult, Song, SongDetails
 
 router = APIRouter(tags=["pjesme"])
 
@@ -67,3 +67,11 @@ def search(me: CurrentUser, q: Annotated[str, Query(max_length=100)]) -> SearchR
 def recommended(me: CurrentUser) -> list[Song]:
     """Pjesme koje vole ljudi sličnog ukusa. Novi korisnik dobija najpopularnije."""
     return services.with_my_likes(me, neo4j_repo.recommended_songs(me["id"]) or neo4j_repo.popular_songs())
+
+
+@router.get("/recommendations/following")
+def from_following(me: CurrentUser) -> list[FollowingSong]:
+    """Pjesme koje vole ljudi koje pratim. Prazno ako ne pratim nikoga."""
+    rows = neo4j_repo.songs_from_following(me["id"])
+    reasons = [{k: r.pop(k) for k in ("people", "via")} for r in rows]
+    return [FollowingSong(song=song, **why) for song, why in zip(services.with_my_likes(me, rows), reasons)]

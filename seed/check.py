@@ -13,6 +13,7 @@ from pathlib import Path
 from cassandra.concurrent import execute_concurrent_with_args
 
 from app.db import cassandra, neo4j, postgres
+from app.repositories import neo4j_repo
 
 N3 = """
 MATCH (me:User {id: $userId})-[:LIKED|LISTENED]->(s:Song)
@@ -120,6 +121,21 @@ def main() -> None:
         tastes = [set(t) for _, t in users.values()]
         base = sum(bool(a & b) for i, a in enumerate(tastes) for b in tastes[:i]) / (len(tastes) * (len(tastes) - 1) / 2)
         check("N3 nalazi ljude sličnog ukusa", same / pairs > 1.5 * base, f"({same / pairs:.0%} dijeli žanr, slučajno bi bilo {base:.0%})")
+
+        # N13 se provjerava prostim skupovima, bez samog upita
+        loves = {r["id"]: set(r["s"]) for r in g.run(
+            "MATCH (u:User) OPTIONAL MATCH (u)-[:LIKED|LISTENED]->(s) RETURN u.id AS id, collect(DISTINCT s.id) AS s")}
+        names = {r["id"]: r["name"] for r in g.run("MATCH (u:User) RETURN u.id AS id, u.username AS name")}
+        ok, count = True, 0
+        for u in users:
+            follows = allowed[u] - {u}
+            candidates = Counter(s for f in follows for s in loves[f] if s not in loves[u])
+            recs = neo4j_repo.songs_from_following(uuid.UUID(u))
+            count += len(recs)
+            ok &= [r["people"] for r in recs] == [n for _, n in candidates.most_common(6)]
+            ok &= all(candidates[r["id"]] == r["people"] and
+                      set(r["via"]) <= {names[f] for f in follows if r["id"] in loves[f]} for r in recs)
+        check("N13 daje nove pjesme koje vole ljudi koje pratim", ok and count > 0, f"({count})")
 
         amar = next(u for u, (name, _) in users.items() if name == "amar")
         print("\nPrimjer: amar", users[amar][1])

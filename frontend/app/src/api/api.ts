@@ -1,7 +1,7 @@
 // API sloj: JEDINO mjesto gdje frontend dobija podatke.
 // Uz svaku funkciju piše koja baza stoji iza nje. Vite prosljeđuje /api na backend.
 
-import type { Comment, FollowList, NowListening, Playlist, PlaylistSummary, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch, UserSummary } from '../types'
+import type { Comment, FollowingSong, FollowList, NowListening, Playlist, PlaylistSummary, Post, Profile, ProfileTab, SearchResult, SimilarUser, Song, SuggestedUser, TasteMatch, UserSummary } from '../types'
 
 // Token je u sessionStorage: prijava važi za ovaj tab, pa dva taba mogu biti dva korisnika.
 const TOKEN_KEY = 'vinyl-token'
@@ -93,6 +93,9 @@ export const getNowListening = () => get<NowListening[]>('/now-listening')
 
 /** Neo4j N4 (collaborative filtering) */
 export const getWeeklyMix = () => get<Song[]>('/recommendations/songs')
+
+/** Neo4j N13 (šta vole ljudi koje pratim) */
+export const getSongsFromFollowing = () => get<FollowingSong[]>('/recommendations/following')
 
 /** Neo4j N3 (Jaccard) */
 export const getSimilarUsers = () => get<SimilarUser[]>('/recommendations/users')

@@ -20,6 +20,12 @@ export function songCount(n: number): string {
   return `${n} ${word}`
 }
 
+/** "haris, ena i još 2" */
+export function namesAndMore(names: string[], total: number): string {
+  const more = total - names.length
+  return names.join(', ') + (more > 0 ? ` i još ${more}` : '')
+}
+
 const PALETTE = ['#ff5a36', '#0f766e', '#d9468f', '#e08a00', '#5b5bd6', '#3a7d44', '#9a3412', '#1d4ed8']
 
 /** Boja avatara iz id-a korisnika: ista osoba uvijek ima istu boju, a ništa se ne čuva u bazi. */

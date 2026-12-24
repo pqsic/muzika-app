@@ -1,4 +1,4 @@
-"""Upiti nad Neo4j. Oznake N1–N12 su iz neo4j-model.md, gdje je i obrazloženje."""
+"""Upiti nad Neo4j. Oznake N1–N13 su iz neo4j-model.md, gdje je i obrazloženje."""
 import re
 from datetime import datetime
 from uuid import UUID
@@ -202,6 +202,26 @@ def recommended_songs(user_id: UUID) -> list[dict]:
         WITH s, sum(common) AS score, count(DISTINCT other) AS fans
         ORDER BY score DESC, fans DESC LIMIT 25
         RETURN {_SONG}""", id=user_id)
+
+
+def songs_from_following(user_id: UUID) -> list[dict]:
+    """N13: pjesme koje vole ljudi koje pratim, a ja ih još nisam ni lajkovao ni slušao.
+    Prvo one koje voli više ljudi; lajk nosi 3 boda, a slušanje najviše 3."""
+    return _run(f"""
+        MATCH (me:User {{id: $id}})-[:FOLLOWS]->(f:User)-[r:LIKED|LISTENED]->(s:Song)
+        WHERE NOT (me)-[:LIKED|LISTENED]->(s)
+        WITH s, f,
+             sum(CASE
+                   WHEN type(r) = 'LIKED' THEN 3
+                   WHEN r.count > 3       THEN 3
+                   ELSE r.count
+                 END) AS points,
+             max(coalesce(r.at, r.last_at)) AS last_at
+        ORDER BY points DESC, f.username
+        WITH s, count(f) AS people, sum(points) AS score, max(last_at) AS last_at,
+             collect(f.username)[..2] AS via
+        ORDER BY people DESC, score DESC, last_at DESC LIMIT 6
+        RETURN {_SONG}, people, via""", id=user_id)
 
 
 def similar_users(user_id: UUID) -> list[dict]:

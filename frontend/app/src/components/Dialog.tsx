@@ -18,7 +18,8 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
     <dialog
       ref={dialog}
       aria-label={title}
-      onClose={onClose}
+      // React šalje onClose i roditeljskom prozoru: zatvori samo onaj koji je stvarno zatvoren
+      onClose={(e) => e.target === dialog.current && onClose()}
       onClick={(e) => e.target === dialog.current && close()}
       className={cx(
         'm-auto rounded-3xl border border-line bg-paper text-ink backdrop:bg-ink/40',
